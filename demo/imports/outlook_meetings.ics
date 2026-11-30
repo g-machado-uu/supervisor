@@ -1,0 +1,51 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Demo//Calendar export//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:demo-outlook-weekly-project@example.ac.uk
+DTSTAMP:20260101T090000Z
+DTSTART;TZID=GMT Standard Time:20261208T150000
+DTEND;TZID=GMT Standard Time:20261208T153000
+SUMMARY:Project meeting – Ella Morgan
+ORGANIZER;CN="Dr Alex Morgan":mailto:a.morgan@example.ac.uk
+ATTENDEE;CN="Ella Morgan";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:morgan-e@example.ac.uk
+LOCATION:Microsoft Teams Meeting
+DESCRIPTION:Microsoft Teams meeting\nJoin: https://teams.microsoft.com/l/meetup-join/demo-weekly-project
+RRULE:FREQ=WEEKLY;COUNT=8
+EXDATE;TZID=GMT Standard Time:20261222T150000
+END:VEVENT
+BEGIN:VEVENT
+UID:demo-outlook-weekly-project@example.ac.uk
+DTSTAMP:20260101T090000Z
+DTSTART;TZID=GMT Standard Time:20261230T160000
+DTEND;TZID=GMT Standard Time:20261230T163000
+SUMMARY:Project meeting – Ella Morgan (moved)
+RECURRENCE-ID;TZID=GMT Standard Time:20261229T150000
+ORGANIZER;CN="Dr Alex Morgan":mailto:a.morgan@example.ac.uk
+ATTENDEE;CN="Ella Morgan";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:morgan-e@example.ac.uk
+LOCATION:Microsoft Teams Meeting
+DESCRIPTION:Microsoft Teams meeting\nJoin: https://teams.microsoft.com/l/meetup-join/demo-weekly-project
+END:VEVENT
+BEGIN:VEVENT
+UID:demo-outlook-advisee@example.ac.uk
+DTSTAMP:20260101T090000Z
+DTSTART;TZID=GMT Standard Time:20261210T120000
+DTEND;TZID=GMT Standard Time:20261210T123000
+SUMMARY:Advisee catch-up
+ORGANIZER;CN="Dr Alex Morgan":mailto:a.morgan@example.ac.uk
+ATTENDEE;CN="Sean O'Neill";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:oneill-s@example.ac.uk
+LOCATION:MG.204
+END:VEVENT
+BEGIN:VEVENT
+UID:demo-outlook-board@example.ac.uk
+DTSTAMP:20260101T090000Z
+DTSTART;TZID=GMT Standard Time:20261221T100000
+DTEND;TZID=GMT Standard Time:20261221T113000
+SUMMARY:Teaching committee
+ORGANIZER;CN="Dr Alex Morgan":mailto:a.morgan@example.ac.uk
+ATTENDEE;CN="Dr Ruth Okafor";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:r.okafor@example.ac.uk
+LOCATION:MG.301
+END:VEVENT
+END:VCALENDAR
