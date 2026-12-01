@@ -203,11 +203,11 @@ impl Default for CourseworkTemplate {
 
 impl CourseworkTemplate {
     /// The explicit date, or else the start of teaching `week` counted from
-    /// the semester's week-1 start date.
-    pub fn resolve_deadline(&self, semester_start: Option<NaiveDate>) -> Option<NaiveDate> {
+    /// the semester's week-1 start date, vacation weeks left out.
+    pub fn resolve_deadline(&self, semester_start: Option<NaiveDate>, breaks: &[Break]) -> Option<NaiveDate> {
         self.deadline.or_else(|| {
             let week = self.week?;
-            Some(semester_start? + Duration::weeks(i64::from(week.max(1)) - 1))
+            Some(teaching_week_start(semester_start?, breaks, i64::from(week.max(1))))
         })
     }
 
@@ -348,6 +348,114 @@ pub fn default_programmes() -> Vec<Programme> {
 /// Teaching weeks per semester when no end of teaching is set.
 pub const TEACHING_WEEKS: i64 = 12;
 
+/// What a holiday means for teaching.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum BreakKind {
+    /// No lectures and no meetings: the teaching weeks stop counting, and
+    /// repeating meetings skip it (Christmas, Easter).
+    #[default]
+    Vacation,
+    /// No lectures, but meetings go on, and repeating meetings carry on
+    /// through it when it follows teaching (revision week, reading week).
+    NoLectures,
+}
+
+impl BreakKind {
+    pub const ALL: [BreakKind; 2] = [BreakKind::Vacation, BreakKind::NoLectures];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BreakKind::Vacation => "Vacation",
+            BreakKind::NoLectures => "No lectures",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            BreakKind::Vacation => "No lectures or meetings: the teaching weeks stop counting, and repeating meetings skip it",
+            BreakKind::NoLectures => "No lectures, but you can still meet students: repeating meetings carry on through it",
+        }
+    }
+}
+
+/// A holiday in the academic year: a vacation or a week without lectures.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Break {
+    pub id: Uuid,
+    pub name: String,
+    pub start: Option<NaiveDate>,
+    pub end: Option<NaiveDate>,
+    pub kind: BreakKind,
+}
+
+impl Default for Break {
+    fn default() -> Self {
+        Self { id: Uuid::new_v4(), name: "Vacation".into(), start: None, end: None, kind: BreakKind::Vacation }
+    }
+}
+
+impl Break {
+    #[cfg(test)]
+    pub fn new(name: &str, start: NaiveDate, end: NaiveDate, kind: BreakKind) -> Self {
+        Self { name: name.into(), start: Some(start), end: Some(end), kind, ..Default::default() }
+    }
+
+    /// Both dates set, in order.
+    pub fn dates(&self) -> Option<(NaiveDate, NaiveDate)> {
+        let (start, end) = (self.start?, self.end?);
+        (start <= end).then_some((start, end))
+    }
+
+    pub fn contains(&self, date: NaiveDate) -> bool {
+        self.dates().is_some_and(|(start, end)| (start..=end).contains(&date))
+    }
+
+    /// Whether it takes up most of the weekdays of the seven days from
+    /// `from`, so that week is a week off (a bank holiday Monday before a
+    /// revision week, say, doesn't stop it).
+    pub fn covers_week(&self, from: NaiveDate) -> bool {
+        (0..7)
+            .map(|d| from + Duration::days(d))
+            .filter(|d| d.weekday().num_days_from_monday() < 5 && self.contains(*d))
+            .count()
+            >= 3
+    }
+}
+
+/// The vacation that makes the seven days from `from` a week off, if any.
+fn vacation_week(breaks: &[Break], from: NaiveDate) -> Option<&Break> {
+    breaks.iter().find(|b| b.kind == BreakKind::Vacation && b.covers_week(from))
+}
+
+/// First day of teaching week `week` (from 1) of a semester whose week 1
+/// starts on `start`: vacation weeks don't count.
+pub fn teaching_week_start(start: NaiveDate, breaks: &[Break], week: i64) -> NaiveDate {
+    let mut counted = 0;
+    let mut from = start;
+    // Bounded, in case of a vacation set over years.
+    for _ in 0..520 {
+        if vacation_week(breaks, from).is_none() {
+            counted += 1;
+            if counted >= week {
+                break;
+            }
+        }
+        from += Duration::weeks(1);
+    }
+    from
+}
+
+/// What a date is in the academic year.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Period<'a> {
+    Teaching(Semester, i64),
+    Break(&'a Break),
+    /// Week of the summer semester.
+    Summer(i64),
+    Outside,
+}
+
 /// What a module's "Applies to" holds for the placement module, beside the
 /// ids of courses. Courses added in Settings get a UUID, so they can't clash.
 pub const PLACEMENT_MODULE: &str = "Placement";
@@ -368,6 +476,11 @@ pub struct Settings {
     /// Last day of teaching (exams follow); defaults to Friday of week 12.
     pub sem1_teaching_end: Option<NaiveDate>,
     pub sem2_teaching_end: Option<NaiveDate>,
+    /// Vacations and weeks without lectures.
+    pub breaks: Vec<Break>,
+    /// The summer semester, when MSc students often do their project.
+    pub summer_start: Option<NaiveDate>,
+    pub summer_end: Option<NaiveDate>,
     pub programmes: Vec<Programme>,
     pub modules: Vec<Module>,
     pub dark_mode: bool,
@@ -416,6 +529,9 @@ impl Default for Settings {
             sem2_start: None,
             sem1_teaching_end: None,
             sem2_teaching_end: None,
+            breaks: Vec::new(),
+            summer_start: None,
+            summer_end: None,
             programmes: default_programmes(),
             modules: default_modules(),
             dark_mode: false,
@@ -527,10 +643,11 @@ impl Settings {
         }
     }
 
-    /// Friday of the last teaching week, counted from the week-1 start date.
-    pub fn default_teaching_end(start: NaiveDate) -> NaiveDate {
-        let monday = start - Duration::days(i64::from(start.weekday().num_days_from_monday()));
-        monday + Duration::weeks(TEACHING_WEEKS - 1) + Duration::days(4)
+    /// Friday of the last teaching week, counted from the week-1 start
+    /// date; vacation weeks don't count.
+    pub fn default_teaching_end(start: NaiveDate, breaks: &[Break]) -> NaiveDate {
+        let last = teaching_week_start(start, breaks, TEACHING_WEEKS);
+        last - Duration::days(i64::from(last.weekday().num_days_from_monday())) + Duration::days(4)
     }
 
     /// Last day of teaching: the date set in Settings, or Friday of week 12.
@@ -541,7 +658,81 @@ impl Settings {
         };
         end.or_else(|| {
             self.semester_start(semester)
-                .map(Self::default_teaching_end)
+                .map(|start| Self::default_teaching_end(start, &self.breaks))
+        })
+    }
+
+    /// The holiday `date` is in.
+    pub fn break_on(&self, date: NaiveDate) -> Option<&Break> {
+        self.breaks.iter().find(|b| b.contains(date))
+    }
+
+    /// Whether `date` is in a vacation, when repeating meetings don't happen.
+    pub fn in_vacation(&self, date: NaiveDate) -> bool {
+        self.breaks.iter().any(|b| b.kind == BreakKind::Vacation && b.contains(date))
+    }
+
+    /// Week of the summer semester `date` is in.
+    pub fn summer_week(&self, date: NaiveDate) -> Option<i64> {
+        let (start, end) = (self.summer_start?, self.summer_end?);
+        (start..=end).contains(&date).then(|| (date - start).num_days() / 7 + 1)
+    }
+
+    /// What `date` is: a teaching week, a holiday, the summer semester or
+    /// none of these.
+    pub fn period(&self, date: NaiveDate) -> Period<'_> {
+        if let Some(b) = self.break_on(date) {
+            return Period::Break(b);
+        }
+        if let Some((sem, week)) = self.teaching_week(date) {
+            return Period::Teaching(sem, week);
+        }
+        if let Some(b) = self.breaks.iter().find(|b| b.kind == BreakKind::Vacation && b.covers_week(self.week_start(date))) {
+            return Period::Break(b);
+        }
+        match self.summer_week(date) {
+            Some(week) => Period::Summer(week),
+            None => Period::Outside,
+        }
+    }
+
+    /// What a calendar week starting on `first` is: taught if any of its
+    /// weekdays is, a holiday if one takes up most of it.
+    pub fn week_period(&self, first: NaiveDate) -> Period<'_> {
+        let weekdays: Vec<NaiveDate> = (0..7)
+            .map(|d| first + Duration::days(d))
+            .filter(|d| d.weekday().num_days_from_monday() < 5)
+            .collect();
+        if let Some((sem, week)) = weekdays.iter().find_map(|d| self.teaching_week(*d)) {
+            return Period::Teaching(sem, week);
+        }
+        if let Some(b) = self.breaks.iter().find(|b| b.covers_week(first)) {
+            return Period::Break(b);
+        }
+        match weekdays.iter().find_map(|d| self.summer_week(*d)) {
+            Some(week) => Period::Summer(week),
+            None => Period::Outside,
+        }
+    }
+
+    /// When a repeating meeting starting on `start` stops unless told
+    /// otherwise, and what that is: the end of teaching, or of a week
+    /// without lectures right after it, or of the summer semester.
+    pub fn default_repeat_end(&self, start: NaiveDate) -> Option<(NaiveDate, String)> {
+        if self.summer_week(start).is_some() {
+            return Some((self.summer_end?, "end of the summer semester".into()));
+        }
+        let end = self.teaching_end(self.semester_of(start))?;
+        let after = self
+            .breaks
+            .iter()
+            .filter(|b| b.kind == BreakKind::NoLectures)
+            .filter_map(|b| b.dates().map(|(from, to)| (from, to, b)))
+            .filter(|(from, _, _)| *from > end && (*from - end).num_days() <= 7)
+            .max_by_key(|(_, to, _)| *to);
+        Some(match after {
+            Some((_, to, b)) => (to, format!("end of {}", b.name.trim().to_lowercase())),
+            None => (end, "end of teaching".into()),
         })
     }
 
@@ -565,19 +756,34 @@ impl Settings {
     }
 
     /// Teaching week number of `date`, if it falls within teaching.
+    /// Vacations don't count: none of their days is in a teaching week, and
+    /// the weeks after them carry on from the week before.
     pub fn teaching_week(&self, date: NaiveDate) -> Option<(Semester, i64)> {
-        [Semester::S1, Semester::S2].into_iter().find_map(|sem| {
+        let (sem, start) = [Semester::S1, Semester::S2].into_iter().find_map(|sem| {
             let start = self.semester_start(sem)?;
             let end = self.teaching_end(sem)?;
-            (start..=end)
-                .contains(&date)
-                .then(|| (sem, (date - start).num_days() / 7 + 1))
-        })
+            (start..=end).contains(&date).then_some((sem, start))
+        })?;
+        let index = (date - start).num_days() / 7;
+        let week_of = |i: i64| start + Duration::weeks(i);
+        if self.in_vacation(date) || vacation_week(&self.breaks, week_of(index)).is_some() {
+            return None;
+        }
+        let off = (0..index).filter(|i| vacation_week(&self.breaks, week_of(*i)).is_some()).count() as i64;
+        Some((sem, index + 1 - off))
+    }
+
+    /// The semester with lectures on `date`: a teaching day not in a holiday.
+    pub fn lectures_on(&self, date: NaiveDate) -> Option<Semester> {
+        if self.break_on(date).is_some() {
+            return None;
+        }
+        self.teaching_week(date).map(|(sem, _)| sem)
     }
 
     /// Deadline from the template alone (no per-student extension).
     pub fn template_deadline(&self, module: &Module, cw: &CourseworkTemplate) -> Option<NaiveDate> {
-        cw.resolve_deadline(self.semester_start(module.semester))
+        cw.resolve_deadline(self.semester_start(module.semester), &self.breaks)
     }
 
     /// Deadline for one student, honouring a per-student override (extension).
@@ -837,11 +1043,11 @@ impl Timetable {
         blocks
     }
 
-    /// The busy stretches of a date: none outside teaching, when there are
-    /// no lectures, nor in a semester whose dates aren't set.
+    /// The busy stretches of a date: none outside teaching or in a holiday,
+    /// when there are no lectures, nor in a semester whose dates aren't set.
     pub fn blocks_on(&self, settings: &Settings, date: NaiveDate) -> Vec<BusyBlock> {
-        match settings.teaching_week(date) {
-            Some((semester, _)) => self.blocks(semester, date.weekday().num_days_from_monday() as u8),
+        match settings.lectures_on(date) {
+            Some(semester) => self.blocks(semester, date.weekday().num_days_from_monday() as u8),
             None => Vec::new(),
         }
     }
@@ -928,7 +1134,7 @@ pub struct Repeat {
     /// 1 = weekly, 2 = fortnightly, …
     pub every_weeks: u8,
     /// Last possible date; `None` means the end of teaching of the semester
-    /// the meeting starts in.
+    /// the meeting starts in (see [`Settings::default_repeat_end`]).
     pub until: Option<NaiveDate>,
     /// Weeks that differ from the plan, keyed by their planned date.
     pub exceptions: Vec<Occurrence>,
@@ -1005,11 +1211,12 @@ impl Meeting {
         let start = self.date?;
         repeat
             .until
-            .or_else(|| settings.teaching_end(settings.semester_of(start)))
+            .or_else(|| settings.default_repeat_end(start).map(|(end, _)| end))
     }
 
     /// Every week of a repeating meeting with its changes, or the single
     /// meeting itself. Without a known end only the first week is listed.
+    /// Weeks in a vacation are left out.
     pub fn occurrences(&self, settings: &Settings) -> Vec<Occurrence> {
         let Some(start) = self.date else {
             return Vec::new();
@@ -1025,14 +1232,12 @@ impl Meeting {
         let mut out = Vec::new();
         let mut date = start;
         while date <= end && out.len() < MAX_OCCURRENCES {
-            out.push(
-                repeat
-                    .exceptions
-                    .iter()
-                    .find(|o| o.planned == date)
-                    .cloned()
-                    .unwrap_or_else(|| Occurrence::planned(date)),
-            );
+            // Vacation weeks are skipped, unless something was recorded for them.
+            match repeat.exceptions.iter().find(|o| o.planned == date) {
+                Some(o) => out.push(o.clone()),
+                None if date != start && settings.in_vacation(date) => {}
+                None => out.push(Occurrence::planned(date)),
+            }
             date += step;
         }
         if out.is_empty() {
@@ -3005,6 +3210,9 @@ pub struct NewYear {
     pub sem2_start: Option<NaiveDate>,
     pub sem1_teaching_end: Option<NaiveDate>,
     pub sem2_teaching_end: Option<NaiveDate>,
+    pub breaks: Vec<Break>,
+    pub summer_start: Option<NaiveDate>,
+    pub summer_end: Option<NaiveDate>,
     /// Students whose roles are all in these groups leave.
     pub leaving: HashSet<YearGroup>,
     /// They are deleted rather than archived.
@@ -3040,6 +3248,13 @@ impl Database {
             sem2_start: on(s.sem2_start),
             sem1_teaching_end: on(s.sem1_teaching_end),
             sem2_teaching_end: on(s.sem2_teaching_end),
+            breaks: s
+                .breaks
+                .iter()
+                .map(|b| Break { id: Uuid::new_v4(), start: on(b.start), end: on(b.end), ..b.clone() })
+                .collect(),
+            summer_start: on(s.summer_start),
+            summer_end: on(s.summer_end),
             leaving: YearGroup::ALL.into_iter().filter(|g| g.ends_with_the_year()).collect(),
             delete: false,
             delete_archived: false,
@@ -3131,6 +3346,9 @@ impl Database {
         s.sem2_start = plan.sem2_start;
         s.sem1_teaching_end = plan.sem1_teaching_end;
         s.sem2_teaching_end = plan.sem2_teaching_end;
+        s.breaks = plan.breaks.clone();
+        s.summer_start = plan.summer_start;
+        s.summer_end = plan.summer_end;
         let fixed = plan.fixed_dates;
         let change = |date: &mut Option<NaiveDate>| match fixed {
             FixedDates::MoveOn => *date = date.map(|d| d + YEAR_ON),
@@ -3403,6 +3621,8 @@ pub struct SeriesRule {
     pub until: NaiveDate,
     /// Cancelled and rescheduled weeks.
     pub exceptions: Vec<Occurrence>,
+    /// Weeks the rule would have that are left out, in a vacation.
+    pub skipped: Vec<NaiveDate>,
 }
 
 /// One entry of an .ics file: a single event or a whole repeating series,
@@ -4203,6 +4423,13 @@ impl Database {
         let repeat = m.repeat.as_ref()?;
         let occurrences = m.occurrences(&self.settings);
         let last = occurrences.last()?.planned;
+        let first = m.date?;
+        let planned: HashSet<NaiveDate> = occurrences.iter().map(|o| o.planned).collect();
+        let step = Duration::weeks(i64::from(repeat.every_weeks.max(1)));
+        let skipped = std::iter::successors(Some(first), |d| Some(*d + step))
+            .take_while(|d| *d <= last)
+            .filter(|d| !planned.contains(d))
+            .collect();
         Some(CalItem {
             event: Event {
                 uid: uid.into(),
@@ -4220,6 +4447,7 @@ impl Database {
                     .into_iter()
                     .filter(|o| o.cancelled || o.rescheduled())
                     .collect(),
+                skipped,
             }),
             attendees,
         })
@@ -4933,9 +5161,99 @@ mod tests {
         assert_eq!(s.teaching_end(Semester::S2), Some(d(2027, 4, 16)));
         // Week 1 starting mid-week still ends on the Friday of week 12.
         assert_eq!(
-            Settings::default_teaching_end(d(2026, 9, 23)),
+            Settings::default_teaching_end(d(2026, 9, 23), &[]),
             d(2026, 12, 11)
         );
+    }
+
+    /// 2026/27: Christmas, Easter and revision week, and the summer semester.
+    fn year_with_holidays() -> Settings {
+        Settings {
+            sem1_start: Some(d(2026, 9, 21)),
+            sem2_start: Some(d(2027, 1, 25)),
+            breaks: vec![
+                Break::new("Christmas vacation", d(2026, 12, 14), d(2027, 1, 1), BreakKind::Vacation),
+                Break::new("Easter vacation", d(2027, 3, 22), d(2027, 4, 2), BreakKind::Vacation),
+                // May Day is the Monday before.
+                Break::new("Revision week", d(2027, 5, 4), d(2027, 5, 7), BreakKind::NoLectures),
+            ],
+            summer_start: Some(d(2027, 5, 31)),
+            summer_end: Some(d(2027, 9, 10)),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn teaching_weeks_stop_for_a_vacation() {
+        let s = year_with_holidays();
+        // Christmas comes after semester 1's twelve weeks: nothing changes.
+        assert_eq!(s.teaching_end(Semester::S1), Some(d(2026, 12, 11)));
+        assert_eq!(s.teaching_week(d(2027, 3, 19)), Some((Semester::S2, 8)));
+        assert_eq!(s.teaching_week(d(2027, 3, 22)), None);
+        assert_eq!(s.teaching_week(d(2027, 4, 2)), None);
+        assert_eq!(s.teaching_week(d(2027, 4, 5)), Some((Semester::S2, 9)), "carries on after Easter");
+        assert_eq!(s.teaching_week(d(2027, 4, 30)), Some((Semester::S2, 12)));
+        assert_eq!(s.teaching_end(Semester::S2), Some(d(2027, 4, 30)), "Friday of week 12, two weeks later");
+        assert_eq!(s.teaching_week(d(2027, 5, 4)), None);
+        // Coursework due in week 10 is due after Easter.
+        let cw = CourseworkTemplate { week: Some(10), ..Default::default() };
+        assert_eq!(cw.resolve_deadline(s.sem2_start, &s.breaks), Some(d(2027, 4, 12)));
+        assert_eq!(cw.resolve_deadline(s.sem2_start, &[]), Some(d(2027, 3, 29)));
+    }
+
+    #[test]
+    fn what_each_date_is() {
+        let s = year_with_holidays();
+        assert_eq!(s.period(d(2027, 2, 1)), Period::Teaching(Semester::S2, 2));
+        assert!(matches!(s.period(d(2026, 12, 25)), Period::Break(b) if b.name == "Christmas vacation"));
+        // The weekend in the middle of Easter is still Easter.
+        assert!(matches!(s.period(d(2027, 3, 27)), Period::Break(b) if b.name == "Easter vacation"));
+        assert!(matches!(s.period(d(2027, 5, 5)), Period::Break(b) if b.name == "Revision week"));
+        assert!(matches!(s.week_period(d(2027, 5, 3)), Period::Break(b) if b.name == "Revision week"), "May Day doesn't stop it");
+        assert_eq!(s.period(d(2027, 5, 17)), Period::Outside);
+        assert_eq!(s.period(d(2027, 5, 31)), Period::Summer(1));
+        assert_eq!(s.period(d(2027, 9, 10)), Period::Summer(15));
+        assert_eq!(s.period(d(2027, 9, 13)), Period::Outside);
+        // No lectures in a holiday, so no timetable clashes.
+        assert_eq!(s.lectures_on(d(2027, 3, 23)), None);
+        assert_eq!(s.lectures_on(d(2027, 4, 6)), Some(Semester::S2));
+    }
+
+    #[test]
+    fn repeating_meetings_skip_vacations_and_go_on_in_revision_week() {
+        let s = year_with_holidays();
+        let m = Meeting {
+            date: Some(d(2027, 3, 1)),
+            repeat: Some(Repeat::default()),
+            ..Default::default()
+        };
+        let weeks: Vec<NaiveDate> = m.occurrences(&s).iter().map(|o| o.planned).collect();
+        assert!(!weeks.contains(&d(2027, 3, 22)) && !weeks.contains(&d(2027, 3, 29)), "none at Easter");
+        assert!(weeks.contains(&d(2027, 3, 15)) && weeks.contains(&d(2027, 4, 5)));
+        // Monday of revision week is May Day, out of it: the Tuesday meeting is in.
+        let tuesday = Meeting { date: Some(d(2027, 3, 2)), ..m.clone() };
+        assert_eq!(s.default_repeat_end(d(2027, 3, 2)), Some((d(2027, 5, 7), "end of revision week".into())));
+        assert_eq!(tuesday.occurrences(&s).last().map(|o| o.planned), Some(d(2027, 5, 4)));
+        // Something recorded for an Easter week keeps it.
+        let mut kept = m.clone();
+        kept.set_occurrence(Occurrence { held: true, ..Occurrence::planned(d(2027, 3, 22)) });
+        assert!(kept.occurrences(&s).iter().any(|o| o.planned == d(2027, 3, 22)));
+        // A meeting starting in the summer runs until it ends.
+        assert_eq!(s.default_repeat_end(d(2027, 6, 7)), Some((d(2027, 9, 10), "end of the summer semester".into())));
+        let summer = Meeting { date: Some(d(2027, 6, 7)), ..m };
+        assert_eq!(summer.occurrences(&s).len(), 14);
+    }
+
+    #[test]
+    fn holidays_move_on_with_the_new_year() {
+        let db = Database { settings: year_with_holidays(), ..Default::default() };
+        let plan = db.new_year_plan();
+        assert_eq!(plan.breaks[0].start, Some(d(2027, 12, 13)));
+        assert_eq!(plan.summer_start, Some(d(2028, 5, 29)));
+        let mut db = db;
+        db.start_year(&plan);
+        assert_eq!(db.settings.breaks.len(), 3);
+        assert_eq!(db.settings.summer_end, Some(d(2028, 9, 8)));
     }
 
     #[test]

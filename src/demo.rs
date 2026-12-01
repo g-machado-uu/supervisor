@@ -141,10 +141,19 @@ fn settings(c: &Clock) -> Settings {
     let monday_of = |d: NaiveDate| d - Days::new(u64::from(d.weekday().num_days_from_monday()));
     let sem1 = monday_of(date(y, 9, 21));
     let sem2 = monday_of(date(y + 1, 1, 27));
+    let week = |start: NaiveDate, n: u64, day: u64| start + Days::new(7 * n + day);
     let mut s = Settings {
         academic_year: format!("{y}/{:02}", (y + 1) % 100),
         sem1_start: Some(sem1),
         sem2_start: Some(sem2),
+        // After semester 1's 12 weeks; after week 8 of semester 2; after its week 12.
+        breaks: vec![
+            Break::new("Christmas vacation", week(sem1, 12, 0), week(sem1, 14, 4), BreakKind::Vacation),
+            Break::new("Easter vacation", week(sem2, 8, 0), week(sem2, 9, 4), BreakKind::Vacation),
+            Break::new("Revision week", week(sem2, 14, 1), week(sem2, 14, 4), BreakKind::NoLectures),
+        ],
+        summer_start: Some(week(sem2, 18, 0)),
+        summer_end: Some(week(sem2, 32, 4)),
         my_name: MY_NAME.into(),
         my_email: MY_EMAIL.into(),
         teams_link: "https://teams.microsoft.com/l/meetup-join/demo-office-hours".into(),

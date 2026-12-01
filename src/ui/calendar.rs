@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::model::{
     BusyTime, Database, Event, EventDetails, EventKind, ImportTarget, ImportedEvent, Known, MeetingChange, MeetingRole,
-    Platform, Semester,
+    Period, Platform, Semester,
 };
 use crate::ui::{icons, theme, widgets};
 
@@ -19,6 +19,7 @@ use crate::ui::{icons, theme, widgets};
 pub enum Range {
     Upcoming,
     Semester(Semester),
+    Summer,
     All,
 }
 
@@ -204,7 +205,8 @@ fn in_range(db: &Database, st: &CalendarState, date: NaiveDate, today: NaiveDate
         }
         Layout::List => match st.range {
             Range::Upcoming => date >= today,
-            Range::Semester(sem) => db.settings.semester_of(date) == sem,
+            Range::Semester(sem) => db.settings.semester_of(date) == sem && db.settings.summer_week(date).is_none(),
+            Range::Summer => db.settings.summer_week(date).is_some(),
             Range::All => true,
         },
     }
@@ -298,17 +300,18 @@ pub fn show(
         match st.layout {
             Layout::List => {
                 let has_sem2 = db.settings.sem2_start.is_some();
+                let has_summer = db.settings.summer_start.is_some() && db.settings.summer_end.is_some();
                 let mut range = st.range;
-                theme::segmented(
-                    ui,
-                    &mut range,
-                    &[
-                        (Range::Upcoming, "Upcoming"),
-                        (Range::Semester(Semester::S1), "Semester 1"),
-                        (Range::Semester(Semester::S2), "Semester 2"),
-                        (Range::All, "Everything"),
-                    ],
-                );
+                let mut ranges = vec![
+                    (Range::Upcoming, "Upcoming"),
+                    (Range::Semester(Semester::S1), "Semester 1"),
+                    (Range::Semester(Semester::S2), "Semester 2"),
+                ];
+                if has_summer {
+                    ranges.push((Range::Summer, "Summer"));
+                }
+                ranges.push((Range::All, "Everything"));
+                theme::segmented(ui, &mut range, &ranges);
                 if range != Range::Semester(Semester::S2) || has_sem2 {
                     st.range = range;
                 }
@@ -767,12 +770,14 @@ fn list(
                 }
                 let last = first + Duration::days(6);
                 let dates = format!("{} – {}", first.format("%d %b"), last.format("%d %b %Y"));
-                let heading = match teaching_week_of(db, first) {
-                    Some((sem, week)) => {
+                let heading = match db.settings.week_period(first) {
+                    Period::Teaching(sem, week) => {
                         let sem = if sem == Semester::S2 { 2 } else { 1 };
                         format!("Semester {sem}, week {week}")
                     }
-                    None => "Outside teaching".to_string(),
+                    Period::Break(b) => b.name.trim().to_string(),
+                    Period::Summer(week) => format!("Summer semester, week {week}"),
+                    Period::Outside => "Outside teaching".to_string(),
                 };
                 let this_week = (first..=last).contains(&today);
                 let selectable: Vec<&str> = items
@@ -820,14 +825,6 @@ fn list(
                 ui.add_space(10.0);
             }
         });
-}
-
-/// Teaching week of a calendar week, if any of its weekdays is taught.
-fn teaching_week_of(db: &Database, first: NaiveDate) -> Option<(Semester, i64)> {
-    (0..7)
-        .map(|d| first + Duration::days(d))
-        .filter(|d| d.weekday().num_days_from_monday() < 5)
-        .find_map(|d| db.settings.teaching_week(d))
 }
 
 /// One item. Clicking its title opens the student; right-clicking it
@@ -1026,13 +1023,19 @@ fn month(
                     .unwrap_or(0);
                 let height = (24.0 + 22.0 * busiest as f32).max(84.0);
                 ui.horizontal_top(|ui| {
-                    let label = teaching_week_of(db, week)
-                        .map_or_else(String::new, |(_, w)| format!("W{w}"));
-                    ui.add_sized(
+                    let (label, hover) = match db.settings.week_period(week) {
+                        Period::Teaching(_, w) => (format!("W{w}"), "Teaching week".to_string()),
+                        Period::Break(b) => (icons::SUN.to_string(), b.name.trim().to_string()),
+                        Period::Summer(w) => (format!("S{w}"), "Summer semester week".to_string()),
+                        Period::Outside => (String::new(), String::new()),
+                    };
+                    let resp = ui.add_sized(
                         [week_col, 22.0],
                         egui::Label::new(theme::semibold(label).small().color(theme::fg(ui, theme::ACCENT))),
-                    )
-                    .on_hover_text("Teaching week");
+                    );
+                    if !hover.is_empty() {
+                        resp.on_hover_text(hover);
+                    }
                     for d in 0..7 {
                         let date = week + Duration::days(d);
                         let items = by_day.get(&date).map_or(&[][..], Vec::as_slice);

@@ -2870,6 +2870,8 @@ mod ui_tests {
         // Settings: the visit dates of the placement module.
         session(&mut h).view = View::Settings;
         h.run_steps(3);
+        h.get_by_label_contains("EEE501 – Placement").scroll_to_me();
+        h.run_steps(6);
         h.get_by_label_contains("EEE501 – Placement").click();
         h.run_steps(3);
         h.get_by_label("To be done by").scroll_to_me();
@@ -3017,11 +3019,14 @@ mod ui_tests {
         s.view = View::Settings;
         h.run_steps(2);
         h.get_by_label("Start new academic year…").click();
-        h.run_steps(8);
+        // Its grids measure themselves first, so it settles in a few frames.
+        h.run_steps(12);
         h.get_by_label("Delete them").click();
         h.run_steps(4);
         let delete = h.get_by_label("Delete 1 student and start 2027/28");
         assert!(delete.accesskit_node().is_disabled(), "not before confirming");
+        h.get_by_label("I understand that deleted students can't be brought back").scroll_to_me();
+        h.run_steps(6);
         h.get_by_label("I understand that deleted students can't be brought back").click();
         h.run_steps(4);
         h.get_by_label("Delete 1 student and start 2027/28").click();

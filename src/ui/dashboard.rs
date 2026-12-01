@@ -7,7 +7,7 @@ use chrono::{Datelike, Duration, Local, Months, NaiveDate, Timelike};
 use egui::{Align2, Color32, CornerRadius, FontId, RichText, Sense, Ui};
 use uuid::Uuid;
 
-use crate::model::{self, Attention, Database, Event, EventKind, ResearchGroup, Settings, Severity};
+use crate::model::{self, Attention, Database, Event, EventKind, Period, ResearchGroup, Settings, Severity};
 use crate::ui::student_list::Category;
 use crate::ui::{icons, theme, widgets};
 
@@ -44,8 +44,11 @@ pub fn show(ui: &mut Ui, db: &Database, events: &[Event], attention: &[Attention
         format!("{greeting}, {first_name}")
     };
     let mut subtitle = format!("{} · {}", today.format("%A %d %B %Y"), db.settings.academic_year);
-    if let Some((sem, week)) = db.settings.teaching_week(today) {
-        subtitle.push_str(&format!(" · {}, week {week}", sem.label()));
+    match db.settings.period(today) {
+        Period::Teaching(sem, week) => subtitle.push_str(&format!(" · {}, week {week}", sem.label())),
+        Period::Break(b) => subtitle.push_str(&format!(" · {}", b.name.trim())),
+        Period::Summer(week) => subtitle.push_str(&format!(" · Summer semester, week {week}")),
+        Period::Outside => {}
     }
     theme::page_header(ui, &title, &subtitle, |ui| {
         let (text, hover) = if private {
@@ -489,20 +492,45 @@ fn mini_month(ui: &mut Ui, settings: &Settings, events: &[Event], today: NaiveDa
 fn teaching(ui: &mut Ui, db: &Database, today: NaiveDate) {
     let s = &db.settings;
     theme::card(ui, "Teaching", |ui| {
+        if let (Some(week), Some(start), Some(end)) = (s.summer_week(today), s.summer_start, s.summer_end) {
+            let total = ((end - start).num_days() / 7 + 1).max(1);
+            ui.label(theme::semibold(format!("Summer semester · week {week} of {total}")).size(18.0));
+            ui.add_space(2.0);
+            theme::progress(ui, week as f32 / total as f32, theme::ACCENT, 8.0);
+            ui.add_space(2.0);
+            ui.label(RichText::new(format!("Ends {}", end.format("%a %d %b"))).small().color(theme::muted(ui)));
+            return;
+        }
         let sem = s.semester_of(today);
         let (Some(start), Some(end)) = (s.semester_start(sem), s.teaching_end(sem)) else {
             ui.label(RichText::new("Set the semester dates in Settings to see the teaching weeks.").color(theme::muted(ui)));
             return;
         };
-        let total = ((end - start).num_days() / 7 + 1).max(1);
+        // Teaching weeks, vacations left out.
+        let weeks_to = |date: NaiveDate| start.iter_days().take_while(|d| *d <= date).filter_map(|d| s.teaching_week(d)).last().map_or(0, |(_, w)| w);
+        let total = weeks_to(end).max(1);
         let label = sem.label();
         let (headline, fraction, note) = if today < start {
             let days = (start - today).num_days();
             (format!("{label} starts soon"), 0.0, format!("Week 1 begins {} · in {days} days", start.format("%a %d %b")))
         } else if today > end {
-            (format!("{label} teaching is over"), 1.0, format!("Teaching ended {}", end.format("%a %d %b")))
+            let after = match (s.break_on(today), s.summer_start.filter(|d| *d > today)) {
+                (Some(b), _) => format!(" · {} now", b.name.trim()),
+                (None, Some(summer)) => format!(" · summer semester from {}", summer.format("%a %d %b")),
+                _ => String::new(),
+            };
+            (format!("{label} teaching is over"), 1.0, format!("Teaching ended {}{after}", end.format("%a %d %b")))
+        } else if let Period::Break(b) = s.period(today) {
+            let done = weeks_to(today);
+            let resumes = today.iter_days().take_while(|d| *d <= end).find_map(|d| s.lectures_on(d).and(s.teaching_week(d)).map(|(_, w)| (d, w)));
+            let note = match (b.end, resumes) {
+                (_, Some((d, w))) => format!("{label} · teaching resumes {} (week {w})", d.format("%a %d %b")),
+                (Some(e), None) => format!("{label} · until {}", e.format("%a %d %b")),
+                _ => label.to_string(),
+            };
+            (b.name.trim().to_string(), done as f32 / total as f32, note)
         } else {
-            let week = (today - start).num_days() / 7 + 1;
+            let week = weeks_to(today);
             (
                 format!("Week {week} of {total}"),
                 week as f32 / total as f32,

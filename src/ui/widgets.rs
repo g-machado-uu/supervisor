@@ -666,9 +666,9 @@ fn every_label(weeks: u8) -> String {
 
 /// The "Repeats" controls and, for a repeating meeting, its list of weeks.
 fn repeat_editor(ui: &mut Ui, m: &mut Meeting, settings: &Settings, timetable: &Timetable) {
-    let teaching_end = m
-        .date
-        .and_then(|d| settings.teaching_end(settings.semester_of(d)));
+    let default_end = m.date.and_then(|d| settings.default_repeat_end(d));
+    let teaching_end = default_end.as_ref().map(|(end, _)| *end);
+    let end_name = default_end.map_or_else(|| "end of teaching".to_string(), |(_, name)| name);
     let mut stop = false;
     ui.horizontal(|ui| {
         let mut on = m.repeat.is_some();
@@ -707,8 +707,8 @@ fn repeat_editor(ui: &mut Ui, m: &mut Meeting, settings: &Settings, timetable: &
             match r.until {
                 None => {
                     let text = match teaching_end {
-                        Some(end) => format!("end of teaching ({})", fmt_short(end)),
-                        None => "end of teaching".into(),
+                        Some(end) => format!("{end_name} ({})", fmt_short(end)),
+                        None => end_name.clone(),
                     };
                     ui.label(RichText::new(text).strong());
                     if ui
@@ -722,7 +722,7 @@ fn repeat_editor(ui: &mut Ui, m: &mut Meeting, settings: &Settings, timetable: &
                 Some(_) => {
                     opt_date(ui, "until", &mut r.until);
                     ui.label(
-                        RichText::new(format!("({} = end of teaching)", icons::X))
+                        RichText::new(format!("({} = {end_name})", icons::X))
                             .small()
                             .color(theme::muted(ui)),
                     );

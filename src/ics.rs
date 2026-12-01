@@ -494,6 +494,10 @@ pub fn calendar(items: &[CalItem], settings: &Settings, invite: bool, tz: &TimeZ
             for o in rule.exceptions.iter().filter(|o| o.cancelled) {
                 push_line(&mut out, &week_property(&zone, "EXDATE", o.planned, e.time));
             }
+            // Weeks in a vacation aren't meetings either.
+            for date in &rule.skipped {
+                push_line(&mut out, &week_property(&zone, "EXDATE", *date, e.time));
+            }
         }
         push_details(&mut out, item, settings, invite);
         push_line(&mut out, "END:VEVENT");
@@ -765,6 +769,7 @@ mod tests {
                     ..Default::default()
                 },
             ],
+            skipped: vec![d(2026, 11, 23)],
         });
         let ics = calendar(&[series], &settings(""), true, &uk());
         // Starts in BST, ends in GMT: the local time stays 14:00 thanks to the
@@ -772,6 +777,7 @@ mod tests {
         assert!(ics.contains("DTSTART;TZID=Local:20261019T140000"));
         assert!(ics.contains("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20261207T140000Z"));
         assert!(ics.contains("EXDATE;TZID=Local:20261109T140000"));
+        assert!(ics.contains("EXDATE;TZID=Local:20261123T140000"), "a week in a vacation isn't a meeting");
         assert_eq!(ics.matches("BEGIN:VEVENT").count(), 2);
         assert_eq!(ics.matches("UID:meeting-x@supervisor.local").count(), 2);
         assert!(ics.contains("RECURRENCE-ID;TZID=Local:20261116T140000"));
@@ -788,6 +794,7 @@ mod tests {
             every_weeks: 2,
             until: d(2026, 12, 11),
             exceptions: Vec::new(),
+            skipped: Vec::new(),
         });
         let london = jiff::tz::TimeZone::get("Europe/London").unwrap();
         let url = google_calendar_url(&weekly, &settings(""), &london);

@@ -4,11 +4,12 @@
 
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use egui::{RichText, Ui};
 use zeroize::Zeroizing;
 
 use crate::model::{
-    BrLevel, BrRule, CourseworkTemplate, Markers, Module, PLACEMENT_MODULE, Programme, Semester, Settings, VISIT_REMINDER_DAYS,
+    Break, BreakKind, BrLevel, BrRule, CourseworkTemplate, Markers, Module, PLACEMENT_MODULE, Programme, Semester, Settings, VISIT_REMINDER_DAYS,
     default_br_rules,
 };
 use crate::storage;
@@ -71,6 +72,119 @@ pub enum SettingsAction {
     NewYear,
 }
 
+/// The dates of an academic year that can be edited: in Settings, and when
+/// a new year starts.
+pub struct YearDates<'a> {
+    /// Week 1 starts, teaching ends.
+    pub sem1: (&'a mut Option<NaiveDate>, &'a mut Option<NaiveDate>),
+    pub sem2: (&'a mut Option<NaiveDate>, &'a mut Option<NaiveDate>),
+    pub summer: (&'a mut Option<NaiveDate>, &'a mut Option<NaiveDate>),
+    /// For the default end of teaching, which leaves out vacation weeks.
+    pub breaks: &'a [Break],
+}
+
+/// Rows of a `form_grid` for the semesters' dates and the summer semester.
+pub fn year_dates(ui: &mut Ui, salt: &str, dates: YearDates<'_>) {
+    let YearDates { sem1, sem2, summer, breaks } = dates;
+    for (label, (start, end)) in [("Semester 1", sem1), ("Semester 2", sem2)] {
+        ui.label(format!("{label} – week 1 starts"));
+        widgets::opt_date(ui, (salt, label, "start"), start);
+        ui.end_row();
+        ui.label(format!("{label} – teaching ends"));
+        ui.horizontal(|ui| {
+            if end.is_some() {
+                widgets::opt_date(ui, (salt, label, "end"), end);
+            } else if let Some(start) = *start {
+                let default = Settings::default_teaching_end(start, breaks);
+                ui.label(format!("{} (Friday of week 12)", widgets::fmt_date(Some(default))));
+                if ui.small_button("Change…").clicked() {
+                    *end = Some(default);
+                }
+            } else {
+                ui.label(RichText::new("set week 1 first").color(theme::muted(ui)));
+            }
+        });
+        ui.end_row();
+    }
+    let (start, end) = summer;
+    ui.label("Summer semester").on_hover_text("When MSc students often do their project. There are no lectures.");
+    ui.horizontal(|ui| {
+        widgets::opt_date(ui, (salt, "summer-start"), start);
+        ui.label("to");
+        widgets::opt_date(ui, (salt, "summer-end"), end);
+        if let (Some(from), Some(to)) = (*start, *end)
+            && to < from
+        {
+            ui.colored_label(theme::fg(ui, theme::AMBER), format!("{} ends before it starts", icons::WARNING));
+        }
+    });
+    ui.end_row();
+}
+
+/// The vacations and weeks without lectures of a year.
+pub fn holidays_editor(ui: &mut Ui, salt: &str, breaks: &mut Vec<Break>) {
+    ui.add_space(6.0);
+    ui.label(theme::semibold("Holidays"));
+    ui.add(
+        egui::Label::new(
+            RichText::new(
+                "In a vacation the teaching weeks stop counting and resume after it, and repeating meetings skip it. \
+                 A week without lectures (revision week, say) keeps your meetings going.",
+            )
+            .small()
+            .color(theme::muted(ui)),
+        )
+        .wrap_mode(egui::TextWrapMode::Wrap),
+    );
+    let mut remove = None;
+    if !breaks.is_empty() {
+        egui::Grid::new((salt, "holidays-grid")).num_columns(5).spacing([10.0, 6.0]).show(ui, |ui| {
+            for h in ["Name", "From", "To", "Kind", ""] {
+                ui.label(RichText::new(h).small().color(theme::muted(ui)));
+            }
+            ui.end_row();
+            for (i, b) in breaks.iter_mut().enumerate() {
+                ui.push_id((salt, b.id), |ui| {
+                    ui.add_sized([180.0, 22.0], egui::TextEdit::singleline(&mut b.name).hint_text("Name"));
+                });
+                let before = b.start;
+                widgets::opt_date(ui, (salt, b.id, "from"), &mut b.start);
+                if b.end.is_none() && b.start != before {
+                    b.end = b.start;
+                }
+                ui.horizontal(|ui| {
+                    widgets::opt_date(ui, (salt, b.id, "to"), &mut b.end);
+                    if let (Some(from), Some(to)) = (b.start, b.end)
+                        && to < from
+                    {
+                        ui.colored_label(theme::fg(ui, theme::AMBER), icons::WARNING).on_hover_text("Ends before it starts");
+                    }
+                });
+                egui::ComboBox::from_id_salt((salt, b.id, "kind"))
+                    .selected_text(b.kind.label())
+                    .width(120.0)
+                    .show_ui(ui, |ui| {
+                        for kind in BreakKind::ALL {
+                            ui.selectable_value(&mut b.kind, kind, kind.label()).on_hover_text(kind.hint());
+                        }
+                    })
+                    .response
+                    .on_hover_text(b.kind.hint());
+                if ui.small_button(icons::TRASH).on_hover_text("Remove holiday").clicked() {
+                    remove = Some(i);
+                }
+                ui.end_row();
+            }
+        });
+    }
+    if let Some(i) = remove {
+        breaks.remove(i);
+    }
+    if ui.button(format!("{} Add holiday", icons::PLUS)).clicked() {
+        breaks.push(Break::default());
+    }
+}
+
 /// Choices for locking after a while without use (minutes; 0 = never).
 const AUTO_LOCK_CHOICES: [u32; 7] = [2, 5, 10, 15, 30, 60, 0];
 
@@ -110,30 +224,20 @@ pub fn show(
                     }
                 });
                 ui.end_row();
-                for (sem, label) in [(Semester::S1, "Semester 1"), (Semester::S2, "Semester 2")] {
-                    let (start, end) = match sem {
-                        Semester::S2 => (&mut settings.sem2_start, &mut settings.sem2_teaching_end),
-                        _ => (&mut settings.sem1_start, &mut settings.sem1_teaching_end),
-                    };
-                    ui.label(format!("{label} – week 1 starts"));
-                    widgets::opt_date(ui, (label, "start"), start);
-                    ui.end_row();
-                    ui.label(format!("{label} – teaching ends"));
-                    ui.horizontal(|ui| {
-                        if end.is_some() {
-                            widgets::opt_date(ui, (label, "end"), end);
-                        } else if let Some(start) = *start {
-                            let default = Settings::default_teaching_end(start);
-                            ui.label(format!("{} (Friday of week 12)", widgets::fmt_date(Some(default))));
-                            if ui.small_button("Change…").clicked() {
-                                *end = Some(default);
-                            }
-                        } else {
-                            ui.label(RichText::new("set week 1 first").color(theme::muted(ui)));
-                        }
-                    });
-                    ui.end_row();
-                }
+                year_dates(
+                    ui,
+                    "settings",
+                    YearDates {
+                        sem1: (&mut settings.sem1_start, &mut settings.sem1_teaching_end),
+                        sem2: (&mut settings.sem2_start, &mut settings.sem2_teaching_end),
+                        summer: (&mut settings.summer_start, &mut settings.summer_end),
+                        breaks: &settings.breaks,
+                    },
+                );
+            });
+            holidays_editor(ui, "settings", &mut settings.breaks);
+            ui.add_space(6.0);
+            widgets::form_grid(ui, "look-grid", |ui| {
                 ui.label("Dashboard look-ahead");
                 ui.add(egui::DragValue::new(&mut settings.upcoming_days).range(1..=120).suffix(" days"));
                 ui.end_row();
@@ -148,7 +252,7 @@ pub fn show(
                 ui.end_row();
             });
             ui.label(
-                RichText::new("Coursework set by teaching week is due at the start of that week (Monday if week 1 starts on a Monday). Give an explicit date to override. Repeating meetings run until teaching ends, not until the end of exams.")
+                RichText::new("Coursework set by teaching week is due at the start of that week (Monday if week 1 starts on a Monday); vacation weeks aren't counted. Give an explicit date to override. Repeating meetings run until teaching ends (through a week without lectures straight after it), not until the end of exams; those starting in the summer semester run until it ends.")
                     .small()
                     .color(theme::muted(ui)),
             );
@@ -167,6 +271,7 @@ pub fn show(
                     .color(theme::muted(ui)),
             );
             let starts = (settings.sem1_start, settings.sem2_start);
+            let breaks = settings.breaks.clone();
             let programmes = settings.programmes.clone();
             let mut remove_module = None;
             for (mi, module) in settings.modules.iter_mut().enumerate() {
@@ -179,7 +284,7 @@ pub fn show(
                                 Semester::S1 | Semester::FullYear => starts.0,
                                 Semester::S2 => starts.1,
                             };
-                            if module_editor(ui, module, &programmes, start) {
+                            if module_editor(ui, module, &programmes, start, &breaks) {
                                 remove_module = Some(mi);
                             }
                         });
@@ -582,6 +687,7 @@ fn module_editor(
     module: &mut Module,
     programmes: &[Programme],
     semester_start: Option<chrono::NaiveDate>,
+    breaks: &[Break],
 ) -> bool {
     let mut remove = false;
     widgets::form_grid(ui, "module-grid", |ui| {
@@ -698,7 +804,7 @@ fn module_editor(
                     });
                 });
                 widgets::opt_date(ui, (cw.id, "deadline"), &mut cw.deadline);
-                ui.label(widgets::fmt_date(cw.resolve_deadline(semester_start)));
+                ui.label(widgets::fmt_date(cw.resolve_deadline(semester_start, breaks)));
                 egui::ComboBox::from_id_salt((cw.id, "markers"))
                     .selected_text(cw.markers.label())
                     .width(170.0)
@@ -754,7 +860,7 @@ fn module_editor(
                         });
                     });
                     widgets::opt_date(ui, (cw.id, "mark-by"), &mut cw.mark_by);
-                    let due = cw.resolve_deadline(semester_start);
+                    let due = cw.resolve_deadline(semester_start, breaks);
                     match (cw.mark_by, cw.mark_weeks, due) {
                         (Some(by), _, _) => ui.label(widgets::fmt_date(Some(by))),
                         (None, Some(weeks), Some(due)) => {

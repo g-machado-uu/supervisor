@@ -3,7 +3,8 @@
 
 use egui::{Id, RichText, Ui};
 
-use crate::model::{Database, FixedDates, NewYear, Settings, YEAR_ON, YearGroup};
+use crate::model::{Database, FixedDates, NewYear, YEAR_ON, YearGroup};
+use crate::ui::settings::{self, YearDates};
 use crate::ui::{icons, theme, widgets};
 
 pub struct NewYearDialog {
@@ -160,30 +161,21 @@ fn body(ui: &mut Ui, dialog: &mut NewYearDialog, db: &Database) {
     );
     ui.add_space(4.0);
     widgets::form_grid(ui, "new-year-dates", |ui| {
-        for (label, start, end) in [
-            ("Semester 1", &mut plan.sem1_start, &mut plan.sem1_teaching_end),
-            ("Semester 2", &mut plan.sem2_start, &mut plan.sem2_teaching_end),
-        ] {
-            ui.label(format!("{label} – week 1 starts"));
-            widgets::opt_date(ui, (label, "new-start"), start);
-            ui.end_row();
-            ui.label(format!("{label} – teaching ends"));
-            ui.horizontal(|ui| {
-                if end.is_some() {
-                    widgets::opt_date(ui, (label, "new-end"), end);
-                } else if let Some(start) = *start {
-                    let default = Settings::default_teaching_end(start);
-                    ui.label(format!("{} (Friday of week 12)", widgets::fmt_date(Some(default))));
-                    if ui.small_button("Change…").clicked() {
-                        *end = Some(default);
-                    }
-                } else {
-                    ui.label(RichText::new("set week 1 first").color(theme::muted(ui)));
-                }
-            });
-            ui.end_row();
-        }
+        settings::year_dates(
+            ui,
+            "new-year",
+            YearDates {
+                sem1: (&mut plan.sem1_start, &mut plan.sem1_teaching_end),
+                sem2: (&mut plan.sem2_start, &mut plan.sem2_teaching_end),
+                summer: (&mut plan.summer_start, &mut plan.summer_end),
+                breaks: &plan.breaks,
+            },
+        );
     });
+    settings::holidays_editor(ui, "new-year", &mut plan.breaks);
+    if !plan.breaks.is_empty() {
+        note(ui, "Holidays are moved on 52 weeks too. Easter moves from year to year: check its dates.");
+    }
 
     let fixed = db.fixed_dates();
     if !fixed.is_empty() {
