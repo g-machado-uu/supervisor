@@ -173,6 +173,12 @@ pub fn fg_on(ui: &Ui, c: Color32, bg: Color32) -> Color32 {
     palette::readable(c, bg, ui.visuals().dark_mode)
 }
 
+/// Pointed at, or reached with Tab: painted widgets show both the same
+/// way, so the keyboard's place can be seen.
+pub fn pointed(resp: &Response) -> bool {
+    resp.hovered() || resp.has_focus()
+}
+
 /// A soft wash of `c`, for chip and badge backgrounds.
 pub fn soft(ui: &Ui, c: Color32) -> Color32 {
     if ui.visuals().dark_mode {
@@ -295,7 +301,7 @@ fn chip_sensing(ui: &mut Ui, text: String, color: Color32, sense: Sense) -> Resp
     let role = if sense.senses_click() { egui::Role::Button } else { egui::Role::Label };
     resp.widget_info(|| WidgetInfo::labeled(role, true, &text));
     ui.painter().rect_filled(rect, CornerRadius::same(10), soft(ui, color));
-    if sense.senses_click() && resp.hovered() {
+    if sense.senses_click() && pointed(&resp) {
         ui.painter()
             .rect_stroke(rect, CornerRadius::same(10), egui::Stroke::new(1.0, fg(ui, color)), egui::StrokeKind::Inside);
     }
@@ -311,10 +317,20 @@ pub fn modal_frame(ui: &Ui) -> egui::Frame {
 }
 
 /// Frame of a card: rounded, light border, on the card fill.
+/// Cards lift off the page with one depth strategy: a faint translucent
+/// ring and, in light mode, a soft shadow beneath (shadows don't read on
+/// dark, so there the ring alone). No solid border to draw the eye.
 pub fn card_frame(ui: &Ui) -> egui::Frame {
+    let dark = ui.visuals().dark_mode;
+    let (ring, shadow) = if dark {
+        (Color32::from_white_alpha(16), Shadow::NONE)
+    } else {
+        (Color32::from_black_alpha(13), Shadow { offset: [0, 1], blur: 4, spread: 0, color: Color32::from_black_alpha(12) })
+    };
     egui::Frame::new()
         .fill(ui.visuals().window_fill)
-        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+        .stroke(Stroke::new(1.0, ring))
+        .shadow(shadow)
         .corner_radius(CornerRadius::same(14))
         .inner_margin(Margin::same(16))
 }
@@ -413,7 +429,7 @@ pub fn fold_card<R>(
                 let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
                 resp.widget_info(|| WidgetInfo::selected(egui::Role::DisclosureTriangle, true, is_open, &label));
                 let caret = if is_open { icons::CARET_DOWN } else { icons::CARET_RIGHT };
-                let hover = resp.hovered();
+                let hover = pointed(&resp);
                 ui.painter().text(
                     Pos2::new(rect.left(), rect.center().y),
                     Align2::LEFT_CENTER,
@@ -571,7 +587,7 @@ pub fn nav_section(ui: &mut Ui, name: &str, folded: bool, height: f32) -> Respon
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click());
     let text = name.to_uppercase();
     resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, !folded, &text));
-    let color = if resp.hovered() { ink(ui) } else { sidebar_muted(ui) };
+    let color = if pointed(&resp) { ink(ui) } else { sidebar_muted(ui) };
     let galley = egui::WidgetText::from(semibold(text).size(10.5).extra_letter_spacing(1.0).color(color)).into_galley(
         ui,
         Some(egui::TextWrapMode::Extend),
@@ -582,7 +598,7 @@ pub fn nav_section(ui: &mut Ui, name: &str, folded: bool, height: f32) -> Respon
     let caret_x = pos.x + galley.size().x + 5.0;
     let caret_y = pos.y + galley.size().y / 2.0;
     ui.painter().galley(pos, galley, color);
-    if folded || resp.hovered() {
+    if folded || pointed(&resp) {
         let caret = if folded { icons::CARET_RIGHT } else { icons::CARET_DOWN };
         ui.painter().text(Pos2::new(caret_x, caret_y), Align2::LEFT_CENTER, caret, FontId::proportional(10.0), color);
     }
@@ -599,7 +615,7 @@ pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, sele
     let ink = ink(ui);
     let fill = if selected {
         Some(ui.visuals().window_fill)
-    } else if resp.hovered() {
+    } else if pointed(&resp) {
         Some(if dark {
             Color32::from_white_alpha(10)
         } else {

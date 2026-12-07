@@ -1,0 +1,81 @@
+\chapter{Keeping the data safe}\label{ch:safety}
+\begin{chapterabstract}
+Supervisor holds personal data about students, some of it sensitive. This chapter explains how the
+data file is protected, when it is saved, how a version may be recovered, and two optional measures:
+a backup copy in another place, and a key file which protects a file kept in a shared or synced
+folder.
+\end{chapterabstract}
+
+\section{Encryption}
+
+All records are kept in a single file, encrypted with the password. The key is derived from the
+password with Argon2id, a function designed to make the guessing of passwords slow and costly, and
+the data are encrypted with XChaCha20-Poly1305, which also detects any alteration of the file. New
+passwords must contain at least twelve characters. The password is changed in
+\ui{Settings}\sep\ui{Security}, which re-encrypts the file and, when one is in use, the backup copy.
+\sidenote[What is not encrypted]{Calendar exports, invite files and the poster list are written as
+ordinary files, and should be handled accordingly.}
+
+\section{Saving and locking}\label{sec:saving}
+
+Changes are saved automatically, about a second after they are made, and the foot of the sidebar
+reads \ui{Saved} once they are on disk. Alongside the data file, Supervisor keeps a backup of the file
+as it was when it was unlocked, with the extension \file{.bak}. Clicking \ui{Saved}, or pressing
+\key{Ctrl}\,+\,\key{S}, saves at once and makes the current version the backup: a convenient point to
+which to return should later changes prove mistaken.
+
+\ui{Lock} (\key{Ctrl}\,+\,\key{L}) saves every change and closes the data, which then require the
+password again. Supervisor also locks itself after ten minutes without use, a period which may be
+changed in \ui{Settings}\sep\ui{Security}. Should saving fail, for example because a network drive
+has been disconnected, Supervisor says so and neither locks nor closes until the changes are saved,
+unless the user chooses to discard them.
+
+\paragraph{A file used on several computers}
+If the file is changed elsewhere while it is open, for instance on another computer sharing it,
+Supervisor asks before replacing that version, and keeps it as the backup. Sync services such as
+OneDrive and Dropbox sometimes restore a version which Supervisor saved a moment earlier; Supervisor
+recognises its own saves and writes over them without asking, since nothing in them is lost. Where a
+synced folder continues to report changes made elsewhere, saving may be set to \ui{Only when I click
+Save}; changes are then saved with \ui{Save}, when the application locks, or on closing the window,
+which asks first.
+
+\section{A backup copy in another place}\label{sec:backupcopy}
+
+The \file{.bak} file protects against mistakes, but not against the loss of the disk on which both
+files are kept. \ui{Settings}\sep\ui{Backup copy}\sep\ui{Choose folder…} therefore names a second
+folder, preferably on another drive, a USB stick or a synced folder, in which each save replaces an
+encrypted copy of the data file. The copy opens with the same password, and with the key file if one
+is used, through \ui{Open another file…} on the unlock screen. If the folder cannot be reached, the
+data file is saved as usual and the sidebar shows \ui{Saved} with a warning; the copy resumes with
+the next save, or with \ui{Back up now}. The folder is remembered on each computer separately.
+
+\section{A key file}\label{sec:keyfile}
+
+A data file kept in a synced or shared folder can be protected by a \emph{key file} in addition to
+the password. The key file is a small file kept on each computer in use and never beside the data
+file; without it, a copy of the data file cannot be opened, even with the correct password. It is
+added in \ui{Settings}\sep\ui{Key file}, which asks for a backup of the key file to be saved first,
+for example to a USB stick or a password manager. On each further computer, the data file is opened
+as usual and the backup of the key file imported once with \ui{Import key file…}.
+Table~\ref{tab:keyfile} gives where the key file is kept.
+
+\begin{cautionbox}[Keep the key file apart]
+The key file and its backup must never be kept in the same folder as the data file or the backup
+copy, where they would provide no protection. If every copy of the key file is lost, the data cannot
+be opened, even with the correct password. Copies of the data file made before the key file was
+added still open with the password alone.
+\end{cautionbox}
+
+\begin{table}[H]
+\caption{Location of the key file on each operating system.}
+\label{tab:keyfile}
+\begin{tabularx}{\linewidth}{@{}p{22mm}L@{}}
+\toprule
+\thead{System} & \thead{Key file} \\
+\midrule
+Linux   & \file{\textasciitilde/.config/supervisor/key.bin} \\
+Windows & \file{\%APPDATA\%\textbackslash Supervisor\textbackslash config\textbackslash key.bin} \\
+macOS   & \file{\textasciitilde/Library/Preferences/Supervisor/key.bin} \\
+\bottomrule
+\end{tabularx}
+\end{table}

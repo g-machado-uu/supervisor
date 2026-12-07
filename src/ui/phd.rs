@@ -421,11 +421,14 @@ fn custom_steps(ui: &mut Ui, steps: &mut Vec<CustomStep>, today: NaiveDate) {
     if !steps.is_empty() {
         ui.add_space(6.0);
         egui::Grid::new("phd-custom-steps")
-            .num_columns(4)
+            .num_columns(3)
             .striped(true)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                for h in ["Item", "Deadline", "Completed", "Remind me before"] {
+                // Three columns, as for the standard deadlines: when to be
+                // reminded goes under the item's name, so the table fits the
+                // panel.
+                for h in ["Item", "Deadline", "Completed"] {
                     ui.label(RichText::new(h).small().color(theme::muted(ui)));
                 }
                 ui.end_row();
@@ -461,24 +464,28 @@ fn custom_steps(ui: &mut Ui, steps: &mut Vec<CustomStep>, today: NaiveDate) {
                                 remove = Some(i);
                             }
                         });
+                        ui.add_space(3.0);
+                        ui.push_id((c.id, "lead"), |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.label(RichText::new("Remind me").small().color(theme::muted(ui)));
+                                ui.add(egui::DragValue::new(&mut c.remind.amount).range(0..=365));
+                                egui::ComboBox::from_id_salt("unit")
+                                    .selected_text(c.remind.unit.label())
+                                    .width(72.0)
+                                    .show_ui(ui, |ui| {
+                                        for unit in LeadUnit::ALL {
+                                            ui.selectable_value(&mut c.remind.unit, unit, unit.label());
+                                        }
+                                    });
+                                ui.label(RichText::new("before").small().color(theme::muted(ui)));
+                            })
+                            .response
+                            .on_hover_text("0 = no reminder");
+                        });
                         reminder_note(ui, &c.milestone, c.remind);
                     });
                     milestone_cells(ui, &format!("custom-{}", c.id), &mut c.milestone, today);
-                    ui.push_id((c.id, "lead"), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.add(egui::DragValue::new(&mut c.remind.amount).range(0..=365));
-                            egui::ComboBox::from_id_salt("unit")
-                                .selected_text(c.remind.unit.label())
-                                .width(80.0)
-                                .show_ui(ui, |ui| {
-                                    for unit in LeadUnit::ALL {
-                                        ui.selectable_value(&mut c.remind.unit, unit, unit.label());
-                                    }
-                                });
-                        })
-                        .response
-                        .on_hover_text("0 = no reminder");
-                    });
                     ui.end_row();
                 }
             });
@@ -501,14 +508,17 @@ fn milestone_cells(ui: &mut Ui, key: &str, m: &mut Milestone, today: NaiveDate) 
         }
         if m.done {
             widgets::opt_date(ui, (key, "done-on"), &mut m.done_on);
-        } else if m.remind_from.is_some()
-            && ui
-                .push_id((key, "usual-reminder"), |ui| ui.small_button(format!("{} Usual reminder", icons::BELL)))
-                .inner
-                .on_hover_text("The reminder was put off from the dashboard. Click to be reminded at the usual time again.")
+        } else if m.remind_from.is_some() {
+            // A bell only, so the column stays narrow; the note under the
+            // item's name says the reminder was put off.
+            let resp = ui.push_id((key, "usual-reminder"), |ui| ui.small_button(icons::BELL)).inner;
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Usual reminder"));
+            if resp
+                .on_hover_text("Usual reminder: the reminder was put off from the dashboard. Click to be reminded at the usual time again.")
                 .clicked()
-        {
-            m.remind_from = None;
+            {
+                m.remind_from = None;
+            }
         }
     });
 }

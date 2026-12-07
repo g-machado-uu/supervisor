@@ -64,8 +64,12 @@ impl SupervisorApp {
         if let Some(index) = storage::palette_name().as_deref().and_then(palette::by_name) {
             theme::set_palette(&cc.egui_ctx, index);
         }
-        // The saved preference is encrypted; follow the OS until unlocked.
-        cc.egui_ctx.set_theme(egui::ThemePreference::System);
+        // Light or dark as chosen on this computer; until one is, the OS's.
+        cc.egui_ctx.set_theme(match storage::dark_mode() {
+            Some(true) => egui::ThemePreference::Dark,
+            Some(false) => egui::ThemePreference::Light,
+            None => egui::ThemePreference::System,
+        });
         // Chosen per computer: each screen may want its own size.
         let ui_scale = storage::ui_scale().unwrap_or(1.0);
         cc.egui_ctx.set_zoom_factor(ui_scale);
@@ -150,13 +154,17 @@ impl WindowTracker {
         let now = ctx.input(|i| i.time);
         // Sizes from egui are in its points, which the zoom enlarges.
         let zoom = ctx.zoom_factor();
-        // A size kept from a larger screen is brought within this one.
+        // A size kept from a larger screen is brought within this one. Not
+        // when the window opens maximised (always, the first time): before
+        // the window manager reports it maximised, its size would look too
+        // big for a small screen, and resizing it could undo the maximising.
+        let opens_maximized = self.saved.is_none_or(|w| w.maximized);
         if !self.fitted
             && let (Some(screen), Some(rect)) = (info.monitor_size, info.inner_rect)
         {
             self.fitted = true;
             let fit = screen * 0.92;
-            if info.maximized != Some(true) && (rect.width() > fit.x || rect.height() > fit.y) {
+            if !opens_maximized && info.maximized != Some(true) && (rect.width() > fit.x || rect.height() > fit.y) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(rect.size().min(fit)));
             }
         }
@@ -527,7 +535,12 @@ struct Session {
 
 impl Session {
     fn new(unlocked: Unlocked) -> Self {
-        let Unlocked { vault, db, weak_password } = unlocked;
+        let Unlocked { vault, mut db, weak_password } = unlocked;
+        // Light or dark as chosen on this computer; one that hasn't chosen
+        // yet starts from what older data files kept.
+        if let Some(dark) = storage::dark_mode() {
+            db.settings.dark_mode = dark;
+        }
         let db_manual = db.settings.manual_save;
         let private = db.settings.start_private;
         Self {
@@ -881,6 +894,7 @@ impl Session {
         if self.applied_dark != Some(self.db.settings.dark_mode) {
             self.applied_dark = Some(self.db.settings.dark_mode);
             theme::apply(ui.ctx(), self.db.settings.dark_mode);
+            storage::remember_dark_mode(self.db.settings.dark_mode);
         }
         if lock {
             self.leave(ui.ctx(), Leave::Lock);
@@ -2974,10 +2988,10 @@ mod ui_tests {
         session(&mut h).selected = Some(id);
         h.run_steps(3);
         assert!(h.query_by_label_contains("(put off)").is_some());
-        h.get_by_label(&format!("{} Usual reminder", icons::BELL)).scroll_to_me();
+        h.get_by_label("Usual reminder").scroll_to_me();
         h.run_steps(6);
         shot(&mut h, "41_reminder_put_off_in_details");
-        h.get_by_label(&format!("{} Usual reminder", icons::BELL)).click();
+        h.get_by_label("Usual reminder").click();
         h.run_steps(3);
         let m = session(&mut h).db.student(id).unwrap().phd.as_ref().unwrap().brazil.qualification.clone();
         assert_eq!(m.remind_from, None);
@@ -3398,7 +3412,8 @@ mod ui_tests {
         wait_until(&mut h, "locked", locked);
         let (_, saved) = Vault::open(&path, PASSWORD, None).unwrap();
         assert!(saved.students.iter().any(|s| s.name == "Ciara Doyle"));
-        assert!(saved.settings.dark_mode);
+        // Kept on this computer, not in the data file.
+        assert!(!saved.settings.dark_mode);
     }
 
     fn unlock(h: &mut Harness<'_, SupervisorApp>) {
@@ -6169,12 +6184,16 @@ mod ui_tests {
         let marking = h.get_by_label(&format!("{} Marking", icons::PLUS)).rect();
         assert!(marking.right() < 1350.0, "the roles to add wrap: {marking:?}");
 
-        // An external student's deadlines need more room: the panel widens
-        // while they're shown, and the next student has the usual width.
+        // An external student's deadlines, one put off and one added by
+        // hand, fit the panel at its usual width.
         let mut p = ResearchGroup::PhdExternal.new_record();
         p.set_brazilian(true);
         p.brazil.qualification.deadline = Some(today + Days::days(60));
         p.brazil.qualification.remind_from = Some(today + Days::days(40));
+        let mut extra = crate::model::CustomStep { title: "Ethics approval".into(), ..Default::default() };
+        extra.milestone.deadline = Some(today + Days::days(20));
+        extra.milestone.remind_from = Some(today + Days::days(10));
+        p.custom_steps.push(extra);
         let ana = Student { name: "Ana Souza".into(), phd: Some(p), ..Default::default() };
         let ana_id = ana.id;
         {
@@ -6185,8 +6204,12 @@ mod ui_tests {
         }
         h.set_size(egui::vec2(1360.0, 2400.0));
         h.run_steps(8);
-        let usual = h.get_by_label(&format!("{} Usual reminder", icons::BELL)).rect();
-        assert!(usual.right() <= 1346.0, "the form isn't cut off: {usual:?}");
+        for usual in h.get_all_by_label("Usual reminder") {
+            let usual = usual.rect();
+            assert!(usual.right() <= 1346.0, "the form isn't cut off: {usual:?}");
+        }
+        let left = h.get_by_label(&details_title()).rect().left();
+        assert!(left > 1360.0 - 620.0, "the usual width, about 560, not {}", 1360.0 - left);
         shot(&mut h, "panel_fits_external");
         session(&mut h).selected = Some(aisha);
         session(&mut h).view = View::List(Category::Projects("BEng".into()));

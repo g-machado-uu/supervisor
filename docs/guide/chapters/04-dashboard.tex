@@ -1,0 +1,73 @@
+\chapter{The dashboard}\label{ch:dashboard}
+\begin{chapterabstract}
+The dashboard answers two questions on opening the application: what requires action, and what
+is coming. This chapter describes its cards, the deferral of a reminder, and the privacy mode
+intended for screens which others can see.
+\end{chapterabstract}
+
+\section{What needs attention}
+
+The card \ui{Needs attention} (item \co{3} in Figure~\ref{fig:overview}) is the first card of the
+dashboard, and its heading gives the number of matters it holds. It draws them from every role
+of every student: initial contact not yet made or not answered, coursework overdue, a placement
+visit for which the line manager has not confirmed attendance, a research deadline whose reminder
+has fallen due, a visa or grant approaching its end, marks not yet entered when they are due, and
+the like. Each entry carries a chip giving its state: \textcolor{Rose}{overdue} when its date has
+passed, and \textcolor{Amber}{pending} while it waits on someone. A click on an entry opens the
+student concerned.
+
+\paragraph{Reminding later}
+A reminder of a research deadline may come earlier than is useful, for instance when a report is
+not expected until a few weeks before it is due. The button \ui{Later} beside such an entry offers
+a choice of dates on which to be reminded again (Figure~\ref{fig:later}), from one week to a few
+weeks before the deadline. The entry then leaves the dashboard until that date, and the student's
+record notes that the reminder was put off. Once the deadline itself has passed, the entry returns
+as overdue whatever was chosen. The bell beside the deadline in the student's record restores the
+usual reminder.
+
+\begin{widefigure}[tbp]
+\screen[0.66\fullwidth]{panel-later.png}
+\caption{\ui{Later} beside a research deadline whose reminder is due, with the dates on which the
+reminder may return.}
+\label{fig:later}
+\end{widefigure}
+
+\section{Upcoming events and the month}
+
+\ui{Upcoming} lists the meetings, visits, deadlines and reminders of the following days, two
+weeks by default (the period is set in \ui{Settings}\sep\ui{Calendar}). Each event shows its date,
+time, kind and, where known, its place or the service on which it is held. The month beside it
+marks with a dot, in the colour of its kind, each day on which something is planned; its key
+appears beneath it. 
+
+Below the month, \ui{Teaching} shows the current teaching week and the progress of the semester,
+or the holiday in progress, and \ui{Coursework} the proportion of project coursework submitted,
+due and overdue.
+
+\paragraph{The row of figures}
+Above the cards, a slim row gives the number of students in each list and how many of their
+events fall within the next seven days. A click on a figure opens its list. When the window is too
+narrow for more than one figure to a row, as when the details of a student are open beside the
+dashboard, the row is omitted, since the sidebar gives the same counts.
+
+\section{Privacy on screen}
+
+Supervisor is often open while a student is in the room, or while a screen is shared. The button
+\ui{Hide names} at the top of the dashboard leaves the names of students out, and hides student
+numbers and marks, throughout the application until \ui{Show names} is clicked
+(Figure~\ref{fig:private}). The entries on the dashboard then say what is due without saying for
+whom, and events in the calendar are named by their kind. The details of one student may still be
+shown with the eye on the \ui{Details} card of that student.
+\sidenote[Starting hidden]{\ui{Settings}\sep\ui{Privacy} can make Supervisor open with names
+already hidden.}
+
+\begin{widefigure}[tbp]
+\screen{26_dashboard_private.png}
+\caption{The dashboard with names hidden: each entry says what is due, but not for whom.}
+\label{fig:private}
+\end{widefigure}
+
+Two further measures apply regardless of this mode. The registration numbers of students
+registered at another university are hidden until revealed, which requires the password, and they
+are never written to calendar or invite files. The marks of pending modules are likewise shown as
+dots until revealed.

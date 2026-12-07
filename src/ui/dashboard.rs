@@ -489,25 +489,28 @@ fn mini_month(ui: &mut Ui, settings: &Settings, events: &[Event], today: NaiveDa
             });
         }
         ui.add_space(4.0);
-        // Lines of small text, not of buttons: without these a wrapped
-        // legend left a gap the height of a button between its lines.
-        ui.spacing_mut().item_spacing = egui::vec2(12.0, 2.0);
-        ui.spacing_mut().interact_size.y = 14.0;
-        ui.horizontal_wrapped(|ui| {
-            for (kind, label) in [
-                (EventKind::FypMeeting, "Project"),
-                (EventKind::Visit, "Visit"),
-                (EventKind::AdviseeMeeting, "Advisee"),
-                (EventKind::PhdMeeting, "Research"),
-                (EventKind::Deadline, "Deadline"),
-                (EventKind::Reminder, "Reminder"),
-                (EventKind::Other, "Other"),
-            ] {
-                let color = theme::fg(ui, theme::kind_style(kind).1);
-                // Keep each dot with its name when the legend wraps.
-                ui.add(egui::Label::new(RichText::new(format!("● {label}")).small().color(color)).wrap_mode(egui::TextWrapMode::Extend));
-            }
-        });
+        // Two even rows of three, in columns as wide as the month's: the
+        // dots line up with each other rather than wrap where they fall.
+        let legend = [
+            (EventKind::FypMeeting, "Project"),
+            (EventKind::Visit, "Visit"),
+            (EventKind::AdviseeMeeting, "Advisee"),
+            (EventKind::PhdMeeting, "Research"),
+            (EventKind::Deadline, "Deadline"),
+            // Reminders and other events share their grey: one entry.
+            (EventKind::Reminder, "Other"),
+        ];
+        let column = ui.available_width() / 3.0;
+        for row in legend.chunks(3) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                for &(kind, label) in row {
+                    let color = theme::fg(ui, theme::kind_style(kind).1);
+                    let text = RichText::new(format!("●  {label}")).small().color(color);
+                    ui.add_sized([column, 18.0], egui::Label::new(text).wrap_mode(egui::TextWrapMode::Truncate));
+                }
+            });
+        }
     });
 }
 

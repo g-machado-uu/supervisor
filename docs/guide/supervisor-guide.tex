@@ -1,0 +1,112 @@
+% =====================================================================
+%  Supervisor -- A Guide for Academic Staff
+%  Build with ./build.sh (screenshots, version, then lualatex).
+% =====================================================================
+\documentclass[11pt,oneside,openany]{book}
+\usepackage{guide-style}
+\IfFileExists{version.tex}{\input{version.tex}}{\newcommand{\version}{0.12.0}\newcommand{\released}{December 2026}}
+
+\hypersetup{
+  pdftitle={Supervisor: A Guide for Academic Staff},
+  pdfsubject={User guide for Supervisor \version},
+  pdfkeywords={supervision, final-year projects, PhD, placements, advisees, marking}}
+
+\begin{document}
+\frontmatter
+
+%------------------------------------------------ cover
+% Everything within the 25 mm margins of the text pages; the dashboard
+% centred, with a powder band across the foot as the sidebar's colour.
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[Canvas] (current page.south west) rectangle (current page.north east);
+  \fill[Powder] (current page.south west) rectangle ([yshift=16mm]current page.south east);
+  \coordinate (o) at ([xshift=25mm,yshift=-30mm]current page.north west);
+  \node[anchor=north west, inner sep=0pt] (icon) at (o)
+    {\includegraphics[width=14mm]{icon.pdf}};
+  \node[anchor=west, inner sep=0pt, xshift=4mm] at (icon.east)
+    {\display\fontsize{22}{22}\selectfont\color{Ink}Supervisor};
+  \node[anchor=north west, inner sep=0pt, align=left, text=Ink,
+        font=\display\fontsize{46}{52}\selectfont] (title)
+    at ([yshift=-26mm]o) {A Guide for\\Academic Staff};
+  \node[anchor=north west, inner sep=0pt, text width=140mm, align=left]
+    at ([yshift=-8mm]title.south west)
+    {\large\itshape\color{Muted}Final-year projects, research students, placement visits,
+     studies advisees and marking, kept in one encrypted file on your own computer.};
+  \node[anchor=north, inner sep=0pt,
+        blur shadow={shadow blur steps=12, shadow xshift=0mm,
+          shadow yshift=-1.4mm, shadow opacity=20, shadow blur radius=2.6mm}]
+    (shot) at ([yshift=-118mm]current page.north)
+    {\includegraphics[width=160mm]{dashboard.png}};
+  \draw[black!10, line width=0.5pt] (shot.south west) rectangle (shot.north east);
+  \node[anchor=west, inner sep=0pt] at ([xshift=25mm,yshift=8mm]current page.south west)
+    {\sffamily\bfseries\footnotesize\color{AccentDeep}\addfontfeature{LetterSpace=14}%
+     VERSION \version};
+  \node[anchor=east, inner sep=0pt] at ([xshift=-25mm,yshift=8mm]current page.south east)
+    {\sffamily\bfseries\footnotesize\color{AccentDeep}\addfontfeature{LetterSpace=14}%
+     \MakeUppercase{\released}};
+\end{tikzpicture}
+\clearpage
+
+%------------------------------------------------ about this guide
+\thispagestyle{empty}
+\vspace*{8mm}
+\small
+{\display\Large About this guide}\par\vspace{4mm}
+This guide describes Supervisor \version, a desktop application for the administration
+of student supervision. It is addressed to academic staff who supervise final-year
+projects and research students, visit students on placement, advise students on their
+studies, or mark the work of students whom they do not supervise. No technical knowledge
+is assumed. Each chapter opens with a short statement of what it covers, and the chapters
+may be read in any order once the first two have been read.
+
+\vspace{5mm}
+{\display\Large Conventions}\par\vspace{3mm}
+\noindent\begin{tabularx}{\linewidth}{@{}p{38mm}L@{}}
+\toprule
+\thead{Shown as} & \thead{Meaning} \\
+\midrule
+\ui{Add student} & A button, field or other control, named as it appears on screen. \\
+\ui{Settings}\sep\ui{Privacy} & A card or section reached from another: here, the Privacy card in Settings. \\
+\key{Ctrl}\,+\,\key{S} & Keys pressed together. On macOS, \key{Cmd} takes the place of \key{Ctrl}. \\
+\file{data.svt} & A file name, or text to be typed. \\
+\co{3} & A numbered call-out on a figure, explained beneath it and in the text. \\
+\bottomrule
+\end{tabularx}
+
+\vspace{4mm}
+Short remarks that may be skipped on a first reading are set as footnotes.
+The students, staff and companies in every figure are invented, and any resemblance to
+real persons is coincidental.
+
+\vspace{6mm}
+{\display\Large Disclosure}\par\vspace{3mm}
+Supervisor was developed with the assistance of Claude, an AI model by Anthropic, as was
+this guide. The figures were captured from the application itself by its automated
+tests, so they show the version described here.
+
+\vspace{6mm}
+{\color{Muted}\footnotesize
+Set in Source Serif~4, Inter and DM Serif Display, the latter two being the typefaces of
+the application. Typeset with LuaLaTeX. Supervisor \version, \released.}
+\clearpage
+
+{\linespread{0.96}\selectfont\tableofcontents}
+\clearpage
+
+\mainmatter
+\input{chapters/01-introduction}
+\input{chapters/02-getting-started}
+\input{chapters/03-settings}
+\input{chapters/04-dashboard}
+\input{chapters/05-students}
+\input{chapters/06-calendar}
+\input{chapters/07-marking}
+\input{chapters/08-data-safety}
+\input{chapters/09-new-year}
+
+\appendix
+\addtocontents{toc}{\protect\setcounter{tocdepth}{0}}
+\input{chapters/a-reference}
+
+\end{document}

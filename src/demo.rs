@@ -1005,7 +1005,7 @@ fn calendars(dir: &Path, c: &Clock) {
             attendee("Ella Morgan", "morgan-e@example.ac.uk"),
             "LOCATION:Microsoft Teams Meeting".into(),
             teams_desc.into(),
-            format!("RRULE:FREQ=WEEKLY;COUNT=8"),
+            "RRULE:FREQ=WEEKLY;COUNT=8".to_string(),
             format!("EXDATE;TZID={tz}:{}T150000", ics_date(skipped)),
         ]),
         vevent("demo-outlook-weekly-project@example.ac.uk", moved_to, "160000", "163000", tz, "Project meeting – Ella Morgan (moved)", &[

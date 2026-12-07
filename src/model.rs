@@ -483,6 +483,10 @@ pub struct Settings {
     pub summer_end: Option<NaiveDate>,
     pub programmes: Vec<Programme>,
     pub modules: Vec<Module>,
+    /// Light or dark mode, kept per computer since v0.12 (see
+    /// `storage::dark_mode`). Still read from older data files, to start a
+    /// computer that has no choice of its own yet; no longer written.
+    #[serde(skip_serializing)]
     pub dark_mode: bool,
     pub upcoming_days: u32,
     /// Organiser of invite files. Kept in the encrypted file like everything else.

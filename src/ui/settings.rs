@@ -251,12 +251,12 @@ impl Contents {
             let (r, resp) = ui.allocate_exact_size(vec2(rect.width(), 28.0), Sense::click());
             let here = current == Some(*title);
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Link, true, here, name));
-            if resp.hovered() {
+            if theme::pointed(&resp) {
                 ui.painter().rect_filled(r.with_min_x(r.left() + 6.0), CornerRadius::same(6), ui.visuals().widgets.hovered.weak_bg_fill);
             }
             let (font, color) = if here {
                 (theme::semibold_font(13.0), theme::ink(&ui))
-            } else if resp.hovered() {
+            } else if theme::pointed(&resp) {
                 (FontId::proportional(13.0), theme::ink(&ui))
             } else {
                 (FontId::proportional(13.0), theme::muted(&ui))
@@ -505,6 +505,11 @@ pub fn show(
                 ui_scale_slider(ui);
                 ui.end_row();
             });
+            ui.label(
+                RichText::new("Kept on this computer, not in the data file: each screen may want its own.")
+                    .small()
+                    .color(theme::muted(ui)),
+            );
         });
 
         contents.card(ui, "Privacy", |ui| {
@@ -793,7 +798,7 @@ fn palette_picker(ui: &mut Ui) {
                     painter.rect_filled(Rect::from_min_size(at(7.0, 29.0), vec2(26.0, 8.0)), CornerRadius::same(4), p.accent);
                     let ring = if chosen {
                         Stroke::new(2.0, theme::fg(ui, theme::accent()))
-                    } else if resp.hovered() {
+                    } else if theme::pointed(&resp) {
                         Stroke::new(1.0, ui.visuals().widgets.hovered.bg_stroke.color)
                     } else {
                         Stroke::new(1.0, s.line)
@@ -809,7 +814,6 @@ fn palette_picker(ui: &mut Ui) {
                 storage::remember_palette(p.name);
             }
         }
-        ui.label(RichText::new("on this computer").small().color(theme::muted(ui)));
     });
 }
 
@@ -835,7 +839,6 @@ fn ui_scale_slider(ui: &mut Ui) {
         if (current - 100.0).abs() > 0.5 && ui.small_button("Reset").clicked() {
             ctx.set_zoom_factor(1.0);
         }
-        ui.label(RichText::new("on this computer").small().color(theme::muted(ui)));
     });
 }
 

@@ -1,0 +1,203 @@
+\chapter{Students}\label{ch:students}
+\begin{chapterabstract}
+Every record in Supervisor belongs to a student, and every student holds one or more roles.
+This chapter describes the lists of students, how students are added by hand or from a
+spreadsheet, and the details kept for each role, together with meetings, timetables and the
+notes kept for reasonable adjustments.
+\end{chapterabstract}
+
+\section{The lists}
+
+Each entry in the sidebar opens a list of students, and the student selected in it is shown in a
+panel beside the list (Figure~\ref{fig:student}). The buttons at the top \co{1} add a student or
+import several from a spreadsheet. The search field \co{2} filters the list by name, student
+number, e-mail address, course or company, and \ui{Show archived} brings back students whose year
+is over. Students may be ticked \co{3}, after which \ui{Copy emails} places their addresses on the
+clipboard, ready to be pasted into the \emph{To} field of Outlook or Gmail.
+
+The columns of each list \co{4} are those which matter for its students: the course, the
+initial contact, the meetings and the coursework for projects, the company and the two visits for placements, the contact of each
+semester for advisees, and the next deadline for research students. A column for which no student in
+the list has any data is left out. When the panel is open on a small screen, the list scrolls
+sideways within its card.
+
+\begin{widefigure}[tbp]
+\begin{annotated}{student.png}
+  \callout{1}{0.39}{0.046}
+  \callout{2}{0.19}{0.134}
+  \callout{3}{0.19}{0.205}
+  \callout{4}{0.572}{0.33}
+  \callout{5}{0.603}{0.045}
+  \callout{6}{0.955}{0.085}
+  \callout{7}{0.604}{0.186}
+  \callout{8}{0.604}{0.78}
+\end{annotated}
+\caption{A list of studies advisees, with the details of one of them in the panel at the right.
+The call-outs are described in the text.}
+\label{fig:student}
+\end{widefigure}
+
+The panel opens with the name of the student and a chip for each of their roles \co{5}; a click on
+a chip scrolls to that role. At its top right \co{6} are the student's timetable and the button
+which closes the panel (also \key{Esc}). The card \ui{Details} \co{7} holds the student number,
+name, e-mail address and course, with general notes; the eye at its corner hides them from view.
+Each role then has a card of its own \co{8}, folded or unfolded with a click on its heading. The
+panel can be widened by dragging its left edge, and widens itself for a student whose details need
+more room.
+
+\section{Adding students}
+
+\ui{Add student} (\key{Ctrl}\,+\,\key{N}) opens the dialog of Figure~\ref{fig:add}, in which the
+student number, name, e-mail address and course are entered and one or more roles ticked. A name or a
+student number is enough to create the record; everything else may be completed later in the
+panel. A student number already in
+use is reported, since it almost always means that the student exists already, perhaps in another
+list.
+\sidenote[Several roles]{A student who is both an advisee and a project student has one record.
+Further roles are added from the foot of the panel with \ui{Add role}.}
+
+\begin{widefigure}[tbp]
+\screen{02_add_student_dialog.png}
+\caption{The dialog \ui{Add student}, opened from the list of placement students, with the
+placement role ticked and its two fields shown.}
+\label{fig:add}
+\end{widefigure}
+
+\paragraph{Importing from a spreadsheet}
+Every list except the research lists offers \ui{Import…}, which reads \file{.xlsx}, \file{.xls}
+and \file{.ods} files such as the list of project allocations, the poster list, the list of
+placement visits or the list of advisees (Figure~\ref{fig:import}). The columns are recognised by
+the words in their headings, in any order; Table~\ref{tab:headings} in the appendix lists them.
+The rows in which the user appears as supervisor, academic visitor, mentor or second marker are
+ticked, and \ui{Filter by} shows the rows of everyone, or of one member of staff.
+
+Students already in Supervisor are matched by their student number and are not added twice. When
+the sheet holds details still empty in Supervisor, such as a poster number, the row is marked
+\ui{Fills in details} and, if ticked, fills them in without replacing anything already typed. A
+student found in another list receives the new role in the same record, and an archived student is
+restored.
+
+\begin{widefigure}[tbp]
+\screen{student_import.png}
+\caption{Importing project students. Rows in which the user is supervisor are ticked; the course of
+each row may be changed before \ui{Add} is clicked.}
+\label{fig:import}
+\end{widefigure}
+
+\section{Project supervision}
+
+The role \ui{Project supervision} records the course, the title of the project, the second marker
+and the initial contact with the student. For each module of the student's course it lists the
+coursework, with deadlines worked out from the teaching weeks (Chapter~\ref{ch:settings}), any
+extension granted, and whether the work has been submitted. Marks
+are entered by each marker who marks a given piece of work, after which Supervisor suggests an agreed
+mark and calculates the module mark from the weights. Marks are shown as dots until
+\ui{Reveal marks} is clicked. The poster number, when known, is recorded beside the poster.
+Students on the SUST programme have, in addition, their supervisor at SUST and their SUST e-mail
+address.
+
+\section{Research students}
+
+Research students are divided between four lists: PhD and MSc, each for students of this university
+and for those registered at another. The role records the title, type and status of the research,
+the mode of study, the supervisory team and the funder (Figure~\ref{fig:research}, left), followed by
+\ui{Assessments \& deadlines}: the initial and confirmation assessments, the annual reports, the
+appointment of examiners and the submission. The deadlines are typed from the university's system,
+and Supervisor works out when to remind from them. Annual reports are added with \ui{Annual report},
+and deadlines of other kinds with \ui{Add deadline}, each with its own reminder.
+
+\begin{widefigure}[tbp]
+\screen[0.47\fullwidth]{panel-phd.png}\hfill
+\screen[0.50\fullwidth]{panel-external.png}
+\caption{Left: the record of a PhD student. Right: the deadlines of a student registered at another
+university whose programme has stages of its own; one reminder has been put off, and a deadline has
+been added by hand.}
+\label{fig:research}
+\end{widefigure}
+
+For a student whose programme has stages of its own, \ui{Follow its stages, grant and defence}
+replaces the standard assessments with those of the programme: course credits, language
+proficiency, the qualifying examination, the thesis to the committee and the defence, together with
+the level of the programme and its grant (Figure~\ref{fig:research}, right). \ui{Fill in suggested
+deadlines} proposes dates from the rules in \ui{Settings}\sep\ui{External programmes}; they should be
+checked against the programme's own regulations. The card closes with the viva, or the defence and
+committee, its outcome, any corrections, and the date of the award.
+
+\section{Placement visits}
+
+The role \ui{Placement} records the company, the line manager and their e-mail address, and whether
+the student is enrolled on the placement module, which the dashboard asks about until it is
+confirmed (Figure~\ref{fig:placement}). For each of the two visits it follows the request sent to the
+line manager, the reply (\emph{awaiting reply}, \emph{replied} or \emph{no reply}), the date and
+time, whether the line manager will attend, and the mark. The list of placement students shows the
+state of each visit in its own column.
+
+\begin{widefigure}[tbp]
+\screen[0.47\fullwidth]{panel-placement.png}\hfill
+\screen[0.47\fullwidth]{panel-modules.png}
+\caption{Left: the record of a placement student; no placement module has yet been set up in
+Settings, which the card says. Right: a module pending from Semester~1 recorded for an advisee,
+with the marks revealed.}
+\label{fig:placement}
+\end{widefigure}
+
+\section{Studies advisees and pending modules}
+
+For each semester, the role \ui{Studies Advisee} records when the advisee was contacted, whether
+they replied, and the meetings held, together with their year of study (1st, 2nd or 4th). The card
+\ui{Modules}, folded by default, is kept for local advisees and for project and placement students.
+For each semester it records whether any modules are pending from the previous one and, for each,
+its code, name, the failed component (CW, EX or CW+EX) and the marks (Figure~\ref{fig:placement},
+right). From the number of pending modules it states whether the student should talk to their
+advisor, to the course director or to the Head of School, according to the thresholds in
+\ui{Settings}\sep\ui{Pending modules}.
+
+\section{Meetings and timetables}
+
+Every role which involves meeting the student has a list of meetings. A meeting may be held once or
+repeat every one or more weeks until teaching ends, online or in a room, and each week of a
+repeating meeting keeps whether it was held and its own notes. \ui{Google Calendar} opens a new
+event in the browser with the student as a guest, and \ui{Invite file…} saves the meeting as an
+\file{.ics} file which Outlook can send as an invitation.
+
+A student's timetable, opened from the calendar button at the top of the panel, records the hours in
+which they are busy in each semester (Figure~\ref{fig:timetable}); hours are ticked by clicking or
+dragging across them. A meeting which falls within those hours is then flagged in red beneath it,
+as shown in Figure~\ref{fig:clash}.
+
+\begin{widefigure}[tbp]
+\screen{timetable.png}
+\caption{The timetable of a student, entered by dragging across the hours of each day in which they
+have lectures.}
+\label{fig:timetable}
+\end{widefigure}
+
+\begin{figure}[t]
+\centering
+\screen[0.86\linewidth]{panel-clash.png}
+\caption{A meeting which clashes with the student's timetable.}
+\label{fig:clash}
+\end{figure}
+
+\section{Reasonable adjustments}
+
+Local students may be marked as having a Reasonable Adjustments Record (\ui{RAR}). Notes about the
+adjustments are kept with it, and the password is requested every time they are opened
+(Figure~\ref{fig:rar}). They are held in the encrypted file like everything else, and are never
+placed in calendar or invite files.
+
+\begin{widefigure}[tbp]
+\screen{43_rar_notes.png}
+\caption{The notes of a student's Reasonable Adjustments Record, opened after the password was
+confirmed.}
+\label{fig:rar}
+\end{widefigure}
+
+\section{Archiving and removing}
+
+A student whose supervision has ended can be archived with \ui{Archived} in their details: they
+disappear from the lists and the dashboard, but remain in the file and return with
+\ui{Show archived}. A role is removed with the red link at the foot of its card, and a student with
+\ui{Delete student…} at the foot of the panel; both ask for confirmation. Until the next \ui{Save}, or
+the next time the file is unlocked, the backup described in Section~\ref{sec:saving} still holds the
+record as it was.

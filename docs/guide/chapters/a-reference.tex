@@ -1,0 +1,95 @@
+\chapter{Reference}\label{app:reference}
+\begin{chapterabstract}
+Three tables for reference: the keyboard shortcuts, the column headings recognised when students
+are imported from a spreadsheet, and the files which Supervisor keeps on each computer.
+\end{chapterabstract}
+
+\section{Keyboard shortcuts}
+
+The keyboard button beside \ui{Settings}, or \key{F1}, lists the shortcuts within the application.
+On macOS, \key{Cmd} takes the place of \key{Ctrl}.
+
+\begin{table}[H]
+\caption{Keyboard shortcuts.}
+\label{tab:shortcuts}
+\begin{tabularx}{\linewidth}{@{}p{36mm}L@{}}
+\toprule
+\thead{Keys} & \thead{Action} \\
+\midrule
+\multicolumn{2}{@{}l}{\sffamily\bfseries\scriptsize\color{Accent}ANYWHERE} \\
+\key{Ctrl}\,+\,\key{S} & Save now, and keep this version as the backup \\
+\key{Ctrl}\,+\,\key{L} & Lock \\
+\key{Ctrl}\,+\,\key{+} \; \key{Ctrl}\,+\,\key{−} & Enlarge or reduce text and controls \\
+\key{Esc} & Close a dialog \\
+\key{F1} & Show the list of shortcuts \\
+\key{Tab} & Move to the next control; \key{Enter} or \key{Space} uses it \\[1mm]
+\multicolumn{2}{@{}l}{\sffamily\bfseries\scriptsize\color{Accent}STUDENTS} \\
+\key{Ctrl}\,+\,\key{N} & Add a student \\
+\key{Esc} & Leave a field, then close the student \\[1mm]
+\multicolumn{2}{@{}l}{\sffamily\bfseries\scriptsize\color{Accent}CALENDAR} \\
+Click & Select an item \\
+Double click & Open the student \\
+Drag & Move an item to another day (month view) \\
+Right click & Edit, postpone or delete an item \\
+\key{Delete} & Delete the selected items \\
+\key{Esc} & Clear the selection \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Spreadsheet headings}
+
+Students are read from the first sheet of a spreadsheet. Another sheet listing the same students by
+student number fills in what the first sheet leaves out, and a list of people by name and e-mail
+address on another sheet fills in missing e-mail addresses. Headings are recognised in any order,
+with any capitals or punctuation; other columns are ignored.
+
+\begin{table}[H]
+\caption{Column headings recognised by \ui{Import…}, with examples.}
+\label{tab:headings}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{60mm}L@{}}
+\toprule
+\thead{Heading, for example} & \thead{Fills in} \\
+\midrule
+\emph{B Number}, \emph{Registration}, \emph{Student ID} & Student number \\
+\emph{Name}, or \emph{First Name} and \emph{Last Name} & Name (\emph{Last, First} is turned round) \\
+\emph{E-Mail}, \emph{UU Email} & E-mail address \\
+\emph{Course}, \emph{Programme}, \emph{Major} & Course \\
+\emph{Supervisor}, \emph{FYP Supervisor}, \emph{Supervisor Email}, \emph{Academic visitors email}, \emph{Mentor} & Used to find the user's students; for marking, the supervisor \\
+\emph{Project Title}, \emph{Title of the project} & Project title \\
+\emph{SUST Supervisor}, \emph{SUST Supervisor Email} & SUST supervisor \\
+\emph{Second Marker}, \emph{2nd Marker}, \emph{Second Marker Email} & Second marker; for marking, used to find the user's students \\
+\emph{Poster Number}, \emph{Poster} & Poster number \\
+\emph{SUST Email} & The student's SUST e-mail address \\
+\emph{Placement}, \emph{Company}, \emph{Employer} & Placement company \\
+\emph{Line Manager}, \emph{Workplace Mentor}, \emph{Line Manager Email} & Placement details \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Files kept on each computer}
+
+Each computer keeps its own preferences, outside the data file, so that each screen may have its
+own. They are held in a single file, \file{preferences.toml} (Table~\ref{tab:prefs}). The file
+holds nothing about students. It may be read with any text editor, and deleting it restores the
+defaults. The key file, if one is in use, is kept apart from it (Section~\ref{sec:keyfile}).
+
+\begin{table}[H]
+\caption{The entries of \file{preferences.toml}, kept in \file{\textasciitilde/.config/supervisor}
+(Linux), \file{\%APPDATA\%\textbackslash Supervisor\textbackslash config} (Windows) or
+\file{\textasciitilde/Library/Application Support/Supervisor} (macOS).}
+\label{tab:prefs}
+\begin{tabularx}{\linewidth}{@{}p{30mm}L@{}}
+\toprule
+\thead{Entry} & \thead{Holds} \\
+\midrule
+\file{last\_file} & The data file opened last \\
+\file{mode} & Light or dark mode \\
+\file{palette} & The colour palette \\
+\file{size} & The size of text and controls \\
+\file{window} & The size of the window, and whether it was maximised \\
+\file{backup\_folders} & The folder for the backup copy of each data file (Section~\ref{sec:backupcopy}) \\
+\bottomrule
+\end{tabularx}
+\end{table}

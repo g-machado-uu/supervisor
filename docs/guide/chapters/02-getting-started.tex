@@ -1,0 +1,102 @@
+\chapter{Getting started}\label{ch:start}
+\begin{chapterabstract}
+This chapter explains how to obtain the application, how the encrypted data file is created
+on first launch, and how it is opened on subsequent occasions, including from another folder
+or another computer.
+\end{chapterabstract}
+
+\begin{stepsbox}[First steps]
+\begin{enumerate}
+  \item Create the data file with a password of at least twelve characters.
+  \item In \ui{Settings}\sep\ui{Academic year}, enter the academic year and the date on which
+        week~1 of each semester begins (Chapter~\ref{ch:settings}).
+  \item In \ui{Settings}\sep\ui{Invitations}, enter your name and e-mail address, which are used
+        in invitations and to recognise your students in spreadsheets.
+  \item Add students with \ui{Add student} (\key{Ctrl}\,+\,\key{N}) or \ui{Import…}
+        (Chapter~\ref{ch:students}).
+\end{enumerate}
+\end{stepsbox}
+
+\section{Obtaining the application}
+
+Supervisor is distributed as a single program for each operating system, without an installer.
+Each release on the project's \emph{Releases} page offers three archives,
+\file{supervisor-Windows.zip}, \file{supervisor-macOS.zip} and \file{supervisor-Linux.zip}, each
+of which holds the program and a copy of this guide. The program may be kept in any folder; on
+Windows, \file{\%LOCALAPPDATA\%\textbackslash Programs\textbackslash Supervisor} is a suitable
+place, from which it can be pinned to the Start menu.
+\sidenote[Checking a download]{Each release also lists \file{SHA256SUMS.txt}, a fingerprint of
+each program. The release notes describe how the fingerprint of a downloaded program is compared
+with it.}
+
+On first opening the program, Windows may display \emph{Windows protected your PC}, as the
+program is not signed by a commercial certificate; \ui{More info} followed by \ui{Run anyway}
+opens it. Should Windows report that \file{VCRUNTIME140.dll} was not found, the Microsoft Visual
+C++ Redistributable must be installed first. Users who prefer to build the program from its
+source code will find instructions in the README of the repository.
+
+\section{First launch}
+
+On first launch, Supervisor asks for a password with which to create the data file
+(Figure~\ref{fig:password}). The password must contain at least twelve characters; a short
+sentence that is easily remembered is suitable, and considerably harder to guess than a single
+word with substitutions.
+
+\begin{cautionbox}[The password cannot be recovered]
+The data file is encrypted with the password, and no copy of the password is kept anywhere. If
+it is forgotten, the data cannot be opened by anyone, including the author of the application.
+The password should therefore be recorded in a password manager, and a backup of the data file
+kept as described in Chapter~\ref{ch:safety}.
+\end{cautionbox}
+
+\begin{widefigure}[tbp]
+\screen{01_create_password.png}
+\caption{The unlock screen on first launch, where the password of a new data file is chosen.
+\ui{Open another file…} opens a file kept elsewhere, such as in a synced folder.}
+\label{fig:password}
+\end{widefigure}
+
+Unless another location is chosen, the data file is created in the folder given in
+Table~\ref{tab:location}. A file in another place, such as a OneDrive or Dropbox folder, may be
+created or opened instead with \ui{Open another file…} on the same screen; Supervisor
+remembers the file last opened and offers it again on the next launch.
+
+\begin{table}[H]
+\caption{Default location of the data file on each operating system.}
+\label{tab:location}
+\begin{tabularx}{\linewidth}{@{}p{22mm}L@{}}
+\toprule
+\thead{System} & \thead{Data file} \\
+\midrule
+Linux   & \file{\textasciitilde/.local/share/supervisor/data.svt} \\
+Windows & \file{\%APPDATA\%\textbackslash Supervisor\textbackslash data\textbackslash data.svt} \\
+macOS   & \file{\textasciitilde/Library/Application Support/Supervisor/data.svt} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Opening the data on later occasions}
+
+On each later launch, the unlock screen asks for the password of the file last opened. If that
+file cannot be found, for instance because the USB stick or network drive on which it is kept is
+not connected, Supervisor says so (Figure~\ref{fig:missing}) and does not offer to create a new
+file in its place, which would otherwise risk a second, empty file being mistaken for the first.
+
+\begin{widefigure}[tbp]
+\screen{02_data_file_not_found.png}
+\caption{The unlock screen when the data file last opened is not where it was. The drive may be
+connected and the file opened again, or another file chosen.}
+\label{fig:missing}
+\end{widefigure}
+
+A data file can be open in only one Supervisor window at a time. The file may nonetheless be
+used on several computers, for example through a synced folder, and Chapter~\ref{ch:safety}
+describes how Supervisor deals with a file changed on another computer while it was open.
+
+\section{The window and its appearance}
+
+The window opens maximised the first time, whatever the size and scaling of the screen, and
+thereafter at the size at which it was left on that computer. Light or dark mode, the colour
+palette and the size of text and controls are likewise kept on each computer, so that a laptop
+and a large monitor may each have their own; they are described in Section~\ref{sec:appearance}.
+

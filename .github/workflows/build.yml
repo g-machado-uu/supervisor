@@ -50,8 +50,11 @@ jobs:
           path: target/release/${{ matrix.artifact }}
 
   # One SHA256SUMS.txt for all three binaries, then (for a tag) the release:
-  # a zip per system and the notes from .github/release-notes/<tag>.md, with
-  # the steps for checking a download added at the end.
+  # a zip per system with the user guide beside the program, the guide on
+  # its own for those who only want to read it, and the notes from
+  # .github/release-notes/<tag>.md with the steps for checking a download
+  # added at the end. The guide is built locally (docs/guide/build.sh) and
+  # committed, as it needs a full TeX Live.
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -60,7 +63,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: .github/release-notes
+          sparse-checkout: |
+            .github/release-notes
+            docs/guide/Supervisor-User-Guide.pdf
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
@@ -78,12 +84,21 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd dist
-          # The program at the top of each zip, as the checking steps expect.
+          guide=../docs/guide/Supervisor-User-Guide.pdf
+          if [ ! -f "$guide" ]; then
+            echo "::error::No user guide in docs/guide/Supervisor-User-Guide.pdf"
+            exit 1
+          fi
+          cp "$guide" .
+          # The program at the top of each zip, as the checking steps expect,
+          # with the guide beside it. SHA256SUMS.txt was made before the guide
+          # was added, so it lists the programs only.
           for os in Linux macOS Windows; do
             chmod +x supervisor-$os/*
+            cp Supervisor-User-Guide.pdf supervisor-$os/
             (cd supervisor-$os && zip -X ../supervisor-$os.zip *)
           done
-          assets=(supervisor-*.zip SHA256SUMS.txt)
+          assets=(supervisor-*.zip Supervisor-User-Guide.pdf SHA256SUMS.txt)
           notes=../.github/release-notes/$TAG.md
           if [ ! -f "$notes" ]; then
             echo "::error::No release notes in .github/release-notes/$TAG.md"

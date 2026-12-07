@@ -1,0 +1,87 @@
+\chapter{The calendar}\label{ch:calendar}
+\begin{chapterabstract}
+The calendar gathers every dated item in the file: meetings, visits, deadlines and reminders,
+together with events brought in from another calendar. This chapter describes its two views, the
+editing of items, and the exchange of events with Outlook and Google Calendar.
+\end{chapterabstract}
+
+\section{Two views of the same items}
+
+The calendar has a list view, arranged by teaching week, and a month view; the switch between them
+\co{1} sits at the top left of the page (Figure~\ref{fig:month}). The list may show what is coming,
+a single semester, or everything. In the month view, the arrows and \ui{Today} move between months,
+and each week is labelled with its teaching week \co{4}: \ui{W5} for week~5, a sun for a holiday
+week, and \ui{S1}, \ui{S2}\,\ldots{} in the summer semester. Today is ringed \co{5}.
+
+The pills beneath \co{2} choose what is shown: meetings, visits, deadlines and reminders, other
+events imported from elsewhere, and the timetables of selected students, the last being of use when
+looking for an hour at which a group of students is free. Each item is drawn in the colour of its
+kind \co{7}, and a meeting already held is struck through.
+
+\begin{widefigure}[tbp]
+\begin{annotated}{calendar.png}
+  \callout{1}{0.193}{0.112}
+  \callout{2}{0.193}{0.19}
+  \callout{3}{0.815}{0.19}
+  \callout{4}{0.19}{0.33}
+  \callout{5}{0.29}{0.40}
+  \callout{6}{0.826}{0.046}
+  \callout{7}{0.885}{0.385}
+\end{annotated}
+\caption{The month view of the calendar. The call-outs are described in the text.}
+\label{fig:month}
+\end{widefigure}
+
+\section{Working with items}
+
+A click selects an item, and a double click opens the student to whom it belongs. In the month view
+an item may be dragged to another day, which moves that meeting or that week of a repeating meeting.
+A right click opens a menu of what can be done with the item (Figure~\ref{fig:itemmenu}): edit it,
+mark a meeting as held, postpone it, open it in Google Calendar, open the student, or delete it.
+\key{Delete} removes the selected items, after confirmation, and \key{Esc} clears the selection.
+\sidenote[Postponing]{\ui{Postpone} moves one week of a repeating meeting to another day without
+disturbing the rest of the series, and keeps the notes of that week with it.}
+
+\begin{widefigure}[tbp]
+\screen{21_item_menu.png}
+\caption{The menu opened by a right click on a meeting in the month view.}
+\label{fig:itemmenu}
+\end{widefigure}
+
+\section{Exporting and importing}
+
+\paragraph{Export}
+Items are exported by selecting them, with a click or with \ui{Select all shown} \co{3}, and then
+choosing \ui{Export \textit{n} selected} \co{6}; the result is an \file{.ics} file which Outlook,
+Google Calendar and Apple Calendar all open. The menu beside the button (Figure~\ref{fig:export})
+determines how: \ui{Repeats as one series} exports a repeating meeting as a single series, with its
+cancelled and moved weeks, whenever any one of its weeks is selected; \ui{Students as guests} adds
+the students, and the line managers of placement visits, as guests, so that Outlook can send the
+invitations. The dashboard's \ui{Export calendar} exports everything at once.
+
+\begin{figure}[h]
+\centering
+\screen[\linewidth]{export-options.png}
+\caption{The menu of export options beside \ui{Export \textit{n} selected}. It stays open while its
+options are changed.}
+\label{fig:export}
+\end{figure}
+
+\begin{notebox}[Exported files are not encrypted]
+An \file{.ics} file is ordinary text. Events name the student, but never their student number or
+registration number, and never the notes of a reasonable adjustment. Even so, an exported file
+should be treated as personal data and deleted once it has been imported elsewhere.
+\end{notebox}
+
+\paragraph{Import}
+\ui{Import…} reads an \file{.ics} file exported from Outlook or Google Calendar
+(Figure~\ref{fig:icsimport}). Each event may be linked to a student, in which case it appears in
+their record, or kept as an \emph{other} event; events already in Supervisor are left unticked, so
+that the same file may be imported again without creating copies.
+
+\begin{widefigure}[tbp]
+\screen{24_import_dialog.png}
+\caption{Importing a calendar file. Each event can be attached to a student, or kept as an event of
+its own.}
+\label{fig:icsimport}
+\end{widefigure}

@@ -1,0 +1,105 @@
+\chapter{Settings}\label{ch:settings}
+\begin{chapterabstract}
+Much of what Supervisor works out for itself, such as the teaching week, the date on which a
+piece of coursework is due or the end of a series of meetings, follows from a small number of
+settings. This chapter describes them in the order in which they appear, and closes with the
+appearance of the application.
+\end{chapterabstract}
+
+\section{Finding one's way in Settings}
+
+\ui{Settings} is opened from the foot of the sidebar. Its cards are arranged in a single column,
+and on a sufficiently wide window a list of them, headed \ui{On this page}, stands beside them
+(Figure~\ref{fig:settings}). A click on a name in the list brings that card to the top of the
+page, and the name of the card being read is marked as the page is scrolled. Elsewhere in this
+guide a card is referred to by its path, as in \ui{Settings}\sep\ui{Security}.
+
+\begin{widefigure}[tbp]
+\screen{settings_contents_security.png}
+\caption{Settings on a wide window, after \ui{Security} has been chosen in the list
+\ui{On this page} at the right. The list stays in place while the cards scroll.}
+\label{fig:settings}
+\end{widefigure}
+
+\section{The academic year}
+
+The card \ui{Academic year} holds the name of the year (for example \file{2026/27}) and the
+date on which week~1 begins in each semester. From these dates Supervisor numbers the teaching
+weeks, which appear on the dashboard and in the calendar. The end of teaching in each semester
+is assumed to fall at the end of week~12 unless another date is given.
+\sidenote[Week 1]{If week 1 starts on a Monday, coursework set for week 10 is due on the Monday
+of week 10, and so on for each week.}
+
+\paragraph{Holidays}
+The list \ui{Holidays} records the breaks in the year, each with a name, its dates and its kind.
+A \emph{vacation}, such as Christmas or Easter, interrupts the count of teaching weeks: if Easter
+follows week~8, the Monday after Easter begins week~9, and the end of teaching moves on
+accordingly. A week of \emph{no lectures}, such as a revision week, interrupts lectures but not
+supervision. Coursework set by teaching week, repeating meetings and the timetables of students
+all respect these breaks, and the calendar marks holiday weeks with a sun.
+
+\paragraph{The summer semester}
+Dates for a summer semester may be given for MSc students who carry out their project over the
+summer. The dashboard then shows the week of the summer semester, and a repeating meeting which
+begins within it runs until it ends.
+
+\section{Courses, modules and coursework}
+
+The card \ui{Courses} lists the programmes on which project students are enrolled, each with a
+short name (shown on chips in the lists) and the name of the sidebar list in which its students
+appear. A course which has students cannot be removed until they have been moved to another.
+
+The card \ui{Modules \& coursework} describes the project modules and their assessments. Each
+module applies to one or more courses and has a semester; each piece of coursework has a deadline,
+given either as a teaching week or as an explicit date, a weight, and the marker or markers
+responsible for it (the supervisor, the second marker, or both). From the weights Supervisor
+calculates the module mark, and from the deadlines the dates which appear in each student's record
+and on the dashboard. A module with \ui{Placement} ticked under \emph{Applies to} becomes the
+placement module, which also holds the dates by which visits are to be made and marked.
+
+\paragraph{Marking deadlines and pending modules}
+The card \ui{Marking deadlines} sets how many days before marks are due the dashboard begins to
+remind, together with the dates for MSc dissertations and placement reports (Chapter~\ref{ch:marking}).
+\ui{Pending modules} sets the number of modules, pending from a previous semester, at which an
+advisee should be referred to the course director or to the Head of School.
+
+\paragraph{External programmes}
+For research students registered elsewhere whose programme has stages of its own, the card
+\ui{External programmes} holds, for each level, the stages and the suggested intervals between
+them. The values supplied follow common practice in Brazil (CAPES and CNPq) and may be changed.
+
+\section{Invitations and the calendar}
+
+\ui{Invitations} records the name and e-mail address of the user, which appear as the organiser of
+any invitation sent from Supervisor and are used to recognise the user's own students when a
+spreadsheet is imported. An optional, reusable Microsoft Teams link is added to the invite file
+of any online meeting; the files themselves are not encrypted, and contain the e-mail addresses of
+the user and the student. The card \ui{Calendar} sets the first day of the week and how far ahead \ui{Upcoming} on
+the dashboard looks, and offers an export of the whole calendar.
+
+\section{Appearance}\label{sec:appearance}
+
+The card \ui{Appearance} holds three settings: the \ui{Mode}, light or dark; the \ui{Palette}; and
+the \ui{Size} of text and controls, which \key{Ctrl}\,+\,\key{+} and \key{Ctrl}\,+\,\key{−} also
+change. Four palettes are offered (Figure~\ref{fig:palettes}): \emph{Cream}, the original, with a
+powder-blue sidebar; \emph{Paper}, in which the sidebar is paper too; \emph{Slate}, a cool grey;
+and \emph{Sage}, a soft green-grey. In each palette, light and dark, text and coloured labels meet
+the contrast required by the WCAG~2.1 AA standard, and each kind of item keeps its colour, so that
+a chip means the same whichever palette is chosen.
+
+All three settings are kept on the computer rather than in the data file, so that a laptop and a
+large monitor may each have their own, and the unlock screen uses them before the data file is opened. The switch at the
+foot of the sidebar changes the mode at any time.
+
+\begin{widefigure}[tbp]
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{@{}c@{\hspace{4mm}}c@{}}
+\screen[0.485\fullwidth]{palette_cream_light.png} & \screen[0.485\fullwidth]{palette_paper_light.png} \\[-1mm]
+{\sffamily\scriptsize\color{Muted} Cream} & {\sffamily\scriptsize\color{Muted} Paper} \\[2mm]
+\screen[0.485\fullwidth]{palette_slate_light.png} & \screen[0.485\fullwidth]{palette_slate_dark.png} \\[-1mm]
+{\sffamily\scriptsize\color{Muted} Slate} & {\sffamily\scriptsize\color{Muted} Slate, dark mode} \\
+\end{tabular}
+\caption{Three of the four palettes, and one of them in dark mode. Sage, not shown, is a soft
+green-grey with petrol blue.}
+\label{fig:palettes}
+\end{widefigure}

@@ -8,6 +8,10 @@ The application was developed with Claude Opus 5.5.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+## User guide
+
+A user guide in PDF, _Supervisor: A Guide for Academic Staff_, describes the application chapter by chapter with annotated figures. It is included in each release zip, and is also available as a separate download, `Supervisor-User-Guide.pdf`, on the [Releases](../../releases) page. Its source is in [`docs/guide`](docs/guide).
+
 ## Features
 
 - **Dashboard:** items that require attention, such as unanswered contact, overdue coursework, research deadlines and the end of visas or grants, followed by upcoming events. A research deadline whose reminder is up can be put off with **Later**, for instance until a few weeks before the deadline.
@@ -137,7 +141,7 @@ Settings › Appearance holds the look of the application:
 - **Palette:** Cream, Paper (the sidebar on paper too), Slate (cool grey) or Sage (green-grey). Text and coloured labels keep WCAG AA contrast in each palette, light and dark.
 - **Size:** for text and controls that look too large or too small on a screen; `Ctrl +` and `Ctrl −` do the same.
 
-The palette and the size are kept on each computer separately, so a laptop and a large monitor can each have their own. So is the window: it opens maximised the first time, and afterwards at the size it was left. On a wide window, Settings lists its sections beside them, to go straight to one.
+The mode, the palette and the size are kept on each computer separately, in a small `preferences.toml` on that computer rather than in the data file, so a laptop and a large monitor can each have their own; the unlock screen uses them too. A computer that has not yet chosen a mode starts from the one held in data files saved by versions before 0.12. So is the window: it opens maximised the first time, and afterwards at the size it was left. On a wide window, Settings lists its sections beside them, to go straight to one.
 
 ### Importing from a spreadsheet
 

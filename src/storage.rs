@@ -9,6 +9,7 @@
 //! stay version 1, which older versions of the app can still open.
 //! The header is authenticated as associated data, so any tampering is detected.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -199,8 +200,8 @@ impl BackupCopy {
 
     /// The copy of the data file at `data` this computer was asked to keep, as it is now.
     fn remembered(data: &Path) -> Option<Self> {
-        let folder = fs::read_to_string(copy_config(data)?).ok()?;
-        let folder = Path::new(folder.trim());
+        let folder = backup_folder(data)?;
+        let folder = folder.as_path();
         let mut copy = Self::new(data, folder);
         if folder.is_dir() {
             copy.saved = fs::metadata(&copy.file).and_then(|m| m.modified()).ok();
@@ -520,13 +521,8 @@ impl Vault {
     /// copy already written stays where it is. Remembered on this computer
     /// only: a folder here may mean nothing on another computer sharing the file.
     pub fn set_backup_folder(&mut self, folder: Option<&Path>, db: &Database) -> Result<()> {
-        let config = copy_config(&self.path).context("no folder for settings on this computer")?;
         let Some(folder) = folder else {
-            if let Err(e) = fs::remove_file(&config)
-                && e.kind() != io::ErrorKind::NotFound
-            {
-                return Err(e).context("forgetting the backup folder");
-            }
+            remember_backup_folder(&self.path, None)?;
             self.copy = None;
             return Ok(());
         };
@@ -539,10 +535,7 @@ impl Vault {
         }
         let written = write_copy(&copy.file, &self.seal(db)?).map_err(|e| anyhow!(e))?;
         copy.note(Ok(written));
-        if let Some(dir) = config.parent() {
-            create_private_dir(dir)?;
-        }
-        write_atomic(&config, folder.to_string_lossy().as_bytes()).context("remembering the backup folder")?;
+        remember_backup_folder(&self.path, Some(folder)).context("remembering the backup folder")?;
         self.copy = Some(copy);
         Ok(())
     }
@@ -968,17 +961,6 @@ fn path_code(path: &Path) -> String {
     hex(&hash(canonical(path).as_os_str().as_encoded_bytes())[..16])
 }
 
-/// Where this computer remembers the backup folder of the data file at `data`.
-fn copy_config(data: &Path) -> Option<PathBuf> {
-    // Tests open throwaway files; keep their settings out of the real app folder.
-    let dir = if cfg!(test) {
-        Some(std::env::temp_dir().join("supervisor-test-config"))
-    } else {
-        project_dirs().map(|d| d.config_dir().to_path_buf())
-    };
-    Some(dir?.join(format!("backup-{}.txt", path_code(data))))
-}
-
 /// Take this computer's lock on `path` for as long as the file is unlocked.
 /// Lock files live in the app's own folder rather than next to the data file,
 /// so nothing extra lands in a synced folder; another computer writing the
@@ -1008,90 +990,8 @@ fn lock_file(path: &Path) -> Result<Option<fs::File>> {
     }
 }
 
-/// Non-secret preference file remembering which data file was last opened.
-fn config_file() -> Option<PathBuf> {
-    project_dirs().map(|d| d.config_dir().join("last_file.txt"))
-}
-
-/// The data file opened last on this computer, if one was.
-pub fn last_used_path() -> Option<PathBuf> {
-    config_file()
-        .and_then(|f| fs::read_to_string(f).ok())
-        .map(|s| PathBuf::from(s.trim()))
-        .filter(|p| !p.as_os_str().is_empty())
-}
-
-pub fn remember_path(path: &Path) {
-    // Tests open throwaway files; don't point the real app at them.
-    if cfg!(test) {
-        return;
-    }
-    if let Some(f) = config_file()
-        && f.parent().is_none_or(|dir| create_private_dir(dir).is_ok())
-    {
-        let _ = write_atomic(&f, path.to_string_lossy().as_bytes());
-    }
-}
-
 /// The smallest and largest size of the interface, as a zoom factor.
 pub const UI_SCALE: (f32, f32) = (0.6, 2.0);
-
-/// Non-secret preference file with the size of the interface on this
-/// computer: each screen may want its own, so it isn't in the data file.
-fn ui_scale_file() -> Option<PathBuf> {
-    project_dirs().map(|d| d.config_dir().join("ui_scale.txt"))
-}
-
-fn read_ui_scale(file: &Path) -> Option<f32> {
-    let scale: f32 = fs::read_to_string(file).ok()?.trim().parse().ok()?;
-    scale.is_finite().then(|| scale.clamp(UI_SCALE.0, UI_SCALE.1))
-}
-
-/// The size of the interface chosen on this computer, if one was.
-pub fn ui_scale() -> Option<f32> {
-    if cfg!(test) {
-        return None;
-    }
-    read_ui_scale(&ui_scale_file()?)
-}
-
-pub fn remember_ui_scale(scale: f32) {
-    // Tests change the zoom; don't change the real app's.
-    if cfg!(test) {
-        return;
-    }
-    if let Some(f) = ui_scale_file()
-        && f.parent().is_none_or(|dir| create_private_dir(dir).is_ok())
-    {
-        let _ = write_atomic(&f, format!("{scale:.2}").as_bytes());
-    }
-}
-
-/// Non-secret preference file with the name of the colour palette chosen
-/// on this computer, so the unlock screen has it too.
-fn palette_file() -> Option<PathBuf> {
-    project_dirs().map(|d| d.config_dir().join("palette.txt"))
-}
-
-/// The name of the palette chosen on this computer, if one was.
-pub fn palette_name() -> Option<String> {
-    if cfg!(test) {
-        return None;
-    }
-    fs::read_to_string(palette_file()?).ok()
-}
-
-pub fn remember_palette(name: &str) {
-    // Tests change the palette; don't change the real app's.
-    if cfg!(test) {
-        return;
-    }
-    if let Some(f) = palette_file()
-        && f.parent().is_none_or(|dir| create_private_dir(dir).is_ok())
-    {
-        let _ = write_atomic(&f, name.as_bytes());
-    }
-}
 
 /// The window on this computer when it was last used: its size in logical
 /// pixels when not maximised, and whether it was maximised.
@@ -1105,23 +1005,237 @@ pub struct WindowSize {
 /// The smallest window the interface is laid out for.
 pub const MIN_WINDOW: (f32, f32) = (960.0, 600.0);
 
-/// Non-secret preference file, like `ui_scale.txt`: each computer has its
-/// own screen.
-fn window_file() -> Option<PathBuf> {
-    project_dirs().map(|d| d.config_dir().join("window.txt"))
+/// What this computer remembers, in `preferences.toml` in the app's config
+/// folder: nothing personal, and nothing another computer sharing the data
+/// file should have, as each has its own screen and its own folders. The
+/// key file is not here: it is a secret, kept on its own.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+struct Preferences {
+    /// The data file opened last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_file: Option<String>,
+    /// "light" or "dark".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<String>,
+    /// The name of the colour palette.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    palette: Option<String>,
+    /// The size of text and controls, as a zoom factor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    window: Option<WindowPref>,
+    /// The folder for a backup copy of each data file, by its full path.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    backup_folders: BTreeMap<String, String>,
 }
 
-fn read_window(file: &Path) -> Option<WindowSize> {
-    let text = fs::read_to_string(file).ok()?;
-    let mut words = text.split_whitespace();
-    let width: f32 = words.next()?.parse().ok()?;
-    let height: f32 = words.next()?.parse().ok()?;
-    let maximized = words.next() == Some("maximized");
-    (width.is_finite() && height.is_finite()).then(|| WindowSize {
-        width: width.clamp(MIN_WINDOW.0, 16384.0),
-        height: height.clamp(MIN_WINDOW.1, 16384.0),
-        maximized,
-    })
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct WindowPref {
+    width: u32,
+    height: u32,
+    #[serde(default)]
+    maximized: bool,
+}
+
+const PREFERENCES_HEADER: &str = "# Supervisor's preferences on this computer. The data file is kept elsewhere;\n\
+# this file holds nothing about students and may be deleted to start afresh.\n\n";
+
+/// The files used for the same purpose before 0.12, one per preference.
+const OLD_FILES: [&str; 5] = ["last_file.txt", "ui_scale.txt", "mode.txt", "palette.txt", "window.txt"];
+
+/// One change to the file at a time from this program, so that two made
+/// together (the window and the palette, say) don't undo each other.
+static PREFERENCES_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+impl Preferences {
+    /// Read leniently: a value that can't be used, from a typing mistake
+    /// say, is left out and the others are kept.
+    fn parse(text: &str) -> Self {
+        let table: toml::Table = text.parse().unwrap_or_default();
+        fn get<T: serde::de::DeserializeOwned>(table: &toml::Table, key: &str) -> Option<T> {
+            table.get(key)?.clone().try_into().ok()
+        }
+        Self {
+            last_file: get(&table, "last_file"),
+            mode: get(&table, "mode"),
+            palette: get(&table, "palette"),
+            size: get::<f64>(&table, "size").or_else(|| get::<i64>(&table, "size").map(|n| n as f64)),
+            window: get(&table, "window"),
+            backup_folders: get(&table, "backup_folders").unwrap_or_default(),
+        }
+    }
+
+    fn text(&self) -> String {
+        format!("{PREFERENCES_HEADER}{}", toml::to_string(self).expect("preferences always serialise"))
+    }
+
+    /// From the files of versions before 0.12, in `dir`.
+    fn from_old_files(dir: &Path) -> Self {
+        let read = |name: &str| {
+            let text = fs::read_to_string(dir.join(name)).ok()?;
+            Some(text.trim().to_owned()).filter(|t| !t.is_empty())
+        };
+        let window = read("window.txt").and_then(|text| {
+            let mut words = text.split_whitespace();
+            let width: f32 = words.next()?.parse().ok()?;
+            let height: f32 = words.next()?.parse().ok()?;
+            let maximized = words.next() == Some("maximized");
+            (width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0)
+                .then_some(WindowPref { width: width as u32, height: height as u32, maximized })
+        });
+        Self {
+            last_file: read("last_file.txt"),
+            mode: read("mode.txt"),
+            palette: read("palette.txt"),
+            size: read("ui_scale.txt").and_then(|t| t.parse().ok()),
+            window,
+            backup_folders: BTreeMap::new(),
+        }
+    }
+
+    fn last_file(&self) -> Option<PathBuf> {
+        self.last_file.as_deref().filter(|p| !p.is_empty()).map(PathBuf::from)
+    }
+
+    fn dark_mode(&self) -> Option<bool> {
+        match self.mode.as_deref()? {
+            "dark" => Some(true),
+            "light" => Some(false),
+            _ => None,
+        }
+    }
+
+    fn ui_scale(&self) -> Option<f32> {
+        let scale = self.size? as f32;
+        scale.is_finite().then(|| scale.clamp(UI_SCALE.0, UI_SCALE.1))
+    }
+
+    fn window(&self) -> Option<WindowSize> {
+        let w = self.window?;
+        Some(WindowSize {
+            width: (w.width as f32).clamp(MIN_WINDOW.0, 16384.0),
+            height: (w.height as f32).clamp(MIN_WINDOW.1, 16384.0),
+            maximized: w.maximized,
+        })
+    }
+}
+
+/// Where this computer's preferences are kept.
+fn preferences_file() -> Option<PathBuf> {
+    // Tests open throwaway files; keep what they remember out of the real app folder.
+    let dir = if cfg!(test) {
+        Some(std::env::temp_dir().join("supervisor-test-config"))
+    } else {
+        project_dirs().map(|d| d.config_dir().to_path_buf())
+    };
+    Some(dir?.join("preferences.toml"))
+}
+
+fn lock_preferences() -> std::sync::MutexGuard<'static, ()> {
+    PREFERENCES_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The preferences in `file`. When there is none yet, those of an older
+/// version beside it are moved into it.
+fn read_preferences(file: &Path) -> Preferences {
+    if let Ok(text) = fs::read_to_string(file) {
+        return Preferences::parse(&text);
+    }
+    let Some(dir) = file.parent() else { return Preferences::default() };
+    let old = Preferences::from_old_files(dir);
+    if old != Preferences::default() && write_preferences(file, &old).is_ok() {
+        for name in OLD_FILES {
+            let _ = fs::remove_file(dir.join(name));
+        }
+    }
+    old
+}
+
+fn write_preferences(file: &Path, prefs: &Preferences) -> Result<()> {
+    if let Some(dir) = file.parent() {
+        create_private_dir(dir)?;
+    }
+    write_atomic(file, prefs.text().as_bytes()).context("writing the preferences on this computer")?;
+    Ok(())
+}
+
+fn preferences() -> Preferences {
+    let Some(file) = preferences_file() else { return Preferences::default() };
+    let _lock = lock_preferences();
+    read_preferences(&file)
+}
+
+/// Change one thing in the preferences, keeping the rest as they are in the file.
+fn change_preferences(change: impl FnOnce(&mut Preferences)) -> Result<()> {
+    let file = preferences_file().context("no folder for settings on this computer")?;
+    let _lock = lock_preferences();
+    let mut prefs = read_preferences(&file);
+    change(&mut prefs);
+    write_preferences(&file, &prefs)
+}
+
+/// The data file opened last on this computer, if one was.
+pub fn last_used_path() -> Option<PathBuf> {
+    preferences().last_file()
+}
+
+pub fn remember_path(path: &Path) {
+    // Tests open throwaway files; don't point the real app at them.
+    if cfg!(test) {
+        return;
+    }
+    let path = path.to_string_lossy().into_owned();
+    let _ = change_preferences(|p| p.last_file = Some(path));
+}
+
+/// The size of the interface chosen on this computer, if one was.
+pub fn ui_scale() -> Option<f32> {
+    if cfg!(test) {
+        return None;
+    }
+    preferences().ui_scale()
+}
+
+pub fn remember_ui_scale(scale: f32) {
+    // Tests change the zoom; don't change the real app's.
+    if cfg!(test) {
+        return;
+    }
+    // Two decimals, so that the file reads 0.85 rather than 0.8500000238.
+    let _ = change_preferences(|p| p.size = Some((f64::from(scale) * 100.0).round() / 100.0));
+}
+
+/// Whether dark mode was chosen on this computer, if a mode was.
+pub fn dark_mode() -> Option<bool> {
+    if cfg!(test) {
+        return None;
+    }
+    preferences().dark_mode()
+}
+
+pub fn remember_dark_mode(dark: bool) {
+    // Tests change the mode; don't change the real app's.
+    if cfg!(test) {
+        return;
+    }
+    let _ = change_preferences(|p| p.mode = Some(if dark { "dark" } else { "light" }.into()));
+}
+
+/// The name of the palette chosen on this computer, if one was.
+pub fn palette_name() -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    preferences().palette
+}
+
+pub fn remember_palette(name: &str) {
+    // Tests change the palette; don't change the real app's.
+    if cfg!(test) {
+        return;
+    }
+    let _ = change_preferences(|p| p.palette = Some(name.into()));
 }
 
 /// The window as it was left on this computer, if it has been opened here.
@@ -1129,7 +1243,7 @@ pub fn window_size() -> Option<WindowSize> {
     if cfg!(test) {
         return None;
     }
-    read_window(&window_file()?)
+    preferences().window()
 }
 
 pub fn remember_window(window: WindowSize) {
@@ -1137,15 +1251,63 @@ pub fn remember_window(window: WindowSize) {
     if cfg!(test) {
         return;
     }
-    if let Some(f) = window_file()
-        && f.parent().is_none_or(|dir| create_private_dir(dir).is_ok())
-    {
-        let _ = write_atomic(&f, window_text(window).as_bytes());
-    }
+    let window = WindowPref {
+        width: window.width.max(0.0).round() as u32,
+        height: window.height.max(0.0).round() as u32,
+        maximized: window.maximized,
+    };
+    let _ = change_preferences(|p| p.window = Some(window));
 }
 
-fn window_text(w: WindowSize) -> String {
-    format!("{:.0} {:.0}{}", w.width, w.height, if w.maximized { " maximized" } else { "" })
+/// How the preferences name the data file at `data`.
+fn backup_key(data: &Path) -> String {
+    canonical(data).to_string_lossy().into_owned()
+}
+
+/// Before 0.12, the backup folder of each data file was in a file of its own.
+fn old_backup_file(prefs: &Path, data: &Path) -> Option<PathBuf> {
+    Some(prefs.parent()?.join(format!("backup-{}.txt", path_code(data))))
+}
+
+/// The folder this computer was asked to keep a copy of the data file at `data` in.
+fn backup_folder(data: &Path) -> Option<PathBuf> {
+    let file = preferences_file()?;
+    let _lock = lock_preferences();
+    let mut prefs = read_preferences(&file);
+    if let Some(folder) = prefs.backup_folders.get(&backup_key(data)) {
+        return Some(PathBuf::from(folder));
+    }
+    // Moved into the preferences the first time the data file is opened.
+    let old = old_backup_file(&file, data)?;
+    let folder = fs::read_to_string(&old).ok()?.trim().to_owned();
+    if folder.is_empty() {
+        return None;
+    }
+    prefs.backup_folders.insert(backup_key(data), folder.clone());
+    if write_preferences(&file, &prefs).is_ok() {
+        let _ = fs::remove_file(&old);
+    }
+    Some(PathBuf::from(folder))
+}
+
+fn remember_backup_folder(data: &Path, folder: Option<&Path>) -> Result<()> {
+    let key = backup_key(data);
+    change_preferences(|p| match folder {
+        Some(folder) => {
+            p.backup_folders.insert(key, folder.to_string_lossy().into_owned());
+        }
+        None => {
+            p.backup_folders.remove(&key);
+        }
+    })?;
+    if folder.is_none()
+        && let Some(old) = preferences_file().and_then(|f| old_backup_file(&f, data))
+        && let Err(e) = fs::remove_file(old)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        return Err(e).context("forgetting the backup folder");
+    }
+    Ok(())
 }
 
 fn sibling(path: &Path, ext: &str) -> PathBuf {
@@ -1424,32 +1586,83 @@ mod tests {
     }
 
     #[test]
-    fn ui_scale_is_read_back_and_kept_in_range() {
+    fn preferences_are_read_back_and_kept_in_range() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("ui_scale.txt");
-        assert_eq!(read_ui_scale(&file), None);
-        fs::write(&file, "0.85\n").unwrap();
-        assert_eq!(read_ui_scale(&file), Some(0.85));
-        fs::write(&file, "9").unwrap();
-        assert_eq!(read_ui_scale(&file), Some(UI_SCALE.1));
-        fs::write(&file, "nonsense").unwrap();
-        assert_eq!(read_ui_scale(&file), None);
+        let file = dir.path().join("preferences.toml");
+        assert_eq!(read_preferences(&file), Preferences::default());
+        let mut prefs = Preferences {
+            last_file: Some("/home/me/data.svt".into()),
+            mode: Some("dark".into()),
+            palette: Some("Sage".into()),
+            size: Some(0.85),
+            window: Some(WindowPref { width: 1500, height: 900, maximized: true }),
+            backup_folders: BTreeMap::new(),
+        };
+        prefs.backup_folders.insert("/home/me/data.svt".into(), "/media/usb".into());
+        write_preferences(&file, &prefs).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with("# Supervisor's preferences"), "{text}");
+        assert!(text.contains("size = 0.85"), "{text}");
+        let back = read_preferences(&file);
+        assert_eq!(back, prefs);
+        assert_eq!(back.dark_mode(), Some(true));
+        assert_eq!(back.ui_scale(), Some(0.85));
+        assert_eq!(back.window(), Some(WindowSize { width: 1500.0, height: 900.0, maximized: true }));
+        assert_eq!(back.last_file(), Some(PathBuf::from("/home/me/data.svt")));
+
+        let odd = Preferences::parse("size = 9\nmode = \"purple\"\nwindow = { width = 200, height = 100 }\n");
+        assert_eq!(odd.ui_scale(), Some(UI_SCALE.1));
+        assert_eq!(odd.dark_mode(), None);
+        assert_eq!(odd.window(), Some(WindowSize { width: MIN_WINDOW.0, height: MIN_WINDOW.1, maximized: false }));
     }
 
     #[test]
-    fn window_size_is_read_back_and_kept_in_range() {
+    fn a_mistake_in_the_preferences_loses_only_that_value() {
+        let prefs = Preferences::parse("palette = \"Slate\"\nsize = \"big\"\nmode = \"light\"\n");
+        assert_eq!(prefs.palette.as_deref(), Some("Slate"));
+        assert_eq!(prefs.ui_scale(), None);
+        assert_eq!(prefs.dark_mode(), Some(false));
+        assert_eq!(Preferences::parse("not toml at all ["), Preferences::default());
+    }
+
+    #[test]
+    fn preferences_of_older_versions_are_moved_into_one_file() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("window.txt");
-        assert_eq!(read_window(&file), None);
-        let w = WindowSize { width: 1500.0, height: 900.0, maximized: true };
-        fs::write(&file, window_text(w)).unwrap();
-        assert_eq!(read_window(&file), Some(w));
-        fs::write(&file, "1500 900").unwrap();
-        assert_eq!(read_window(&file), Some(WindowSize { maximized: false, ..w }));
-        fs::write(&file, "200 100").unwrap();
-        assert_eq!(read_window(&file), Some(WindowSize { width: MIN_WINDOW.0, height: MIN_WINDOW.1, maximized: false }));
-        fs::write(&file, "nonsense").unwrap();
-        assert_eq!(read_window(&file), None);
+        let file = dir.path().join("preferences.toml");
+        fs::write(dir.path().join("last_file.txt"), "/home/me/data.svt\n").unwrap();
+        fs::write(dir.path().join("ui_scale.txt"), "1.25").unwrap();
+        fs::write(dir.path().join("window.txt"), "1400 880 maximized").unwrap();
+        let prefs = read_preferences(&file);
+        assert_eq!(prefs.last_file(), Some(PathBuf::from("/home/me/data.svt")));
+        assert_eq!(prefs.ui_scale(), Some(1.25));
+        assert_eq!(prefs.window(), Some(WindowSize { width: 1400.0, height: 880.0, maximized: true }));
+        assert_eq!(prefs.dark_mode(), None);
+        assert!(file.exists());
+        for name in OLD_FILES {
+            assert!(!dir.path().join(name).exists(), "{name} left behind");
+        }
+        assert_eq!(read_preferences(&file), prefs);
+    }
+
+    #[test]
+    fn a_backup_folder_from_an_older_version_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.svt");
+        let folder = dir.path().join("usb");
+        fs::create_dir(&folder).unwrap();
+        let db = sample();
+        drop(Vault::create_with_params(&path, "pw", &db, FAST).unwrap());
+        let old = old_backup_file(&preferences_file().unwrap(), &path).unwrap();
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, folder.to_string_lossy().as_bytes()).unwrap();
+
+        let (vault, _) = Vault::open(&path, "pw", None).unwrap();
+        assert_eq!(vault.backup_copy().map(|c| c.file.parent().unwrap().to_path_buf()), Some(folder.clone()));
+        assert!(!old.exists());
+        drop(vault);
+        let (mut vault, _) = Vault::open(&path, "pw", None).unwrap();
+        assert!(vault.backup_copy().is_some(), "remembered in the preferences now");
+        vault.set_backup_folder(None, &db).unwrap();
     }
 
     #[test]
