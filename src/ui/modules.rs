@@ -26,30 +26,31 @@ pub fn card(ui: &mut Ui, s: &mut Student, settings: &Settings, shown: &mut Shown
         }
     }
     let advisee = s.advisee.is_some();
-    theme::card_frame(ui).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        egui::CollapsingHeader::new(theme::semibold(title).size(15.0).color(theme::fg(ui, theme::accent())))
-            .id_salt(("modules-card", s.id))
-            .default_open(false)
-            .show(ui, |ui| {
-                let text = if shown.marks {
-                    format!("{} Hide marks", icons::EYE_SLASH)
-                } else {
-                    format!("{} Reveal marks", icons::EYE)
-                };
-                let mut switch_marks = ui.small_button(text).clicked();
-                ui.add_space(4.0);
-                switch_marks |= semester(ui, "Semester 1", &mut s.modules.s1, false, settings, shown.marks);
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
-                // Only an advisee could have talked it over as one.
-                switch_marks |= semester(ui, "Semester 2", &mut s.modules.s2, advisee, settings, shown.marks);
-                if switch_marks {
-                    shown.marks = !shown.marks;
-                }
-            });
+    let mut switch_marks = false;
+    let toggle = |ui: &mut Ui| {
+        let text = if shown.marks {
+            format!("{} Hide marks", icons::EYE_SLASH)
+        } else {
+            format!("{} Reveal marks", icons::EYE)
+        };
+        if ui.small_button(text).clicked() {
+            switch_marks = true;
+        }
+    };
+    let marks = shown.marks;
+    let heading = (icons::BOOK_OPEN_TEXT, title.trim_start_matches(icons::BOOK_OPEN_TEXT).trim_start(), theme::accent());
+    let (_, clicked) = theme::fold_card(ui, ("modules-card", s.id), heading, false, false, toggle, |ui| {
+        let mut reveal = semester(ui, "Semester 1", &mut s.modules.s1, false, settings, marks);
+        ui.add_space(8.0);
+        ui.separator();
+        ui.add_space(4.0);
+        // Only an advisee could have talked it over as one.
+        reveal |= semester(ui, "Semester 2", &mut s.modules.s2, advisee, settings, marks);
+        reveal
     });
+    if switch_marks || clicked == Some(true) {
+        shown.marks = !shown.marks;
+    }
 }
 
 /// Returns true when a hidden mark is clicked, to reveal the marks.
@@ -93,7 +94,7 @@ fn semester(ui: &mut Ui, title: &str, m: &mut SemesterModules, ask_discussed: bo
                     ui.horizontal(|ui| {
                         ui.label(theme::semibold(format!("Module {}", i + 1)));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let clicked = ui.small_button(icons::TRASH).on_hover_text("Remove this module").clicked();
+                            let clicked = theme::trash_button(ui).on_hover_text("Remove this module").clicked();
                             let id = ui.make_persistent_id(("remove-module", i));
                             let ask = |_: &()| {
                                 let name = [module.code.trim(), module.name.trim()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");

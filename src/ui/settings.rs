@@ -170,7 +170,7 @@ pub fn holidays_editor(ui: &mut Ui, salt: &str, breaks: &mut Vec<Break>) {
                     })
                     .response
                     .on_hover_text(b.kind.hint());
-                if ui.small_button(icons::TRASH).on_hover_text("Remove holiday").clicked() {
+                if theme::trash_button(ui).on_hover_text("Remove holiday").clicked() {
                     remove = Some(i);
                 }
                 ui.end_row();

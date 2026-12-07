@@ -114,7 +114,7 @@ pub fn show(ui: &mut Ui, p: &mut PhdRecord, settings: &Settings, timetable: &Tim
                             step_label(ui, step, today);
                             if let Some(n) = annual {
                                 let clicked = ui
-                                    .push_id(&step.key, |ui| ui.small_button(icons::TRASH))
+                                    .push_id(&step.key, |ui| theme::trash_button(ui))
                                     .inner
                                     .on_hover_text("Remove this annual report")
                                     .clicked();
@@ -442,7 +442,7 @@ fn custom_steps(ui: &mut Ui, steps: &mut Vec<CustomStep>, today: NaiveDate) {
                                     .text_color(color),
                             );
                             let clicked = ui
-                                .push_id((c.id, "remove"), |ui| ui.small_button(icons::TRASH))
+                                .push_id((c.id, "remove"), |ui| theme::trash_button(ui))
                                 .inner
                                 .on_hover_text("Remove this deadline")
                                 .clicked();

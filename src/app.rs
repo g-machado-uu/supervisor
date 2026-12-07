@@ -4160,9 +4160,10 @@ mod ui_tests {
         }
         h.run_steps(3);
         // Fold the details and the research section away.
-        h.get_by_label(&format!("{} DETAILS", icons::CARET_DOWN)).click();
+        h.get_by_label(&details_title()).click();
         h.run_steps(2);
-        assert!(h.query_by_label("Full name").is_none() && h.query_by_label(&format!("{} DETAILS", icons::CARET_RIGHT)).is_some());
+        assert!(h.query_by_label("Full name").is_none());
+        assert_eq!(h.get_by_label(&details_title()).accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
         h.set_size(egui::vec2(1360.0, 2400.0));
         h.run_steps(2);
         h.get_all_by_label_contains("Research supervision").next().unwrap().click();
@@ -5092,6 +5093,10 @@ mod ui_tests {
         h.get_by_label("Done").click();
         h.run_steps(3);
         assert!(h.query_by_label(&format!("{} Typed after reopening", icons::NOTE)).is_some());
+    }
+
+    fn details_title() -> String {
+        format!("{}  Details", icons::STUDENT)
     }
 
     fn modules_title() -> String {
@@ -6142,7 +6147,7 @@ mod ui_tests {
             s.selected = Some(aisha);
         }
         h.run_steps(4);
-        let left = h.get_by_label_contains("DETAILS").rect().left();
+        let left = h.get_by_label(&details_title()).rect().left();
         assert!(left > 1360.0 - 620.0, "the panel is about 560 wide, not {}", 1360.0 - left);
         // A new placement student, whose row of roles to add is long.
         let new = Student { name: "New One".into(), placement: Some(Default::default()), ..Default::default() };
@@ -6154,7 +6159,7 @@ mod ui_tests {
             s.selected = Some(id);
         }
         h.run_steps(4);
-        let left = h.get_by_label_contains("DETAILS").rect().left();
+        let left = h.get_by_label(&details_title()).rect().left();
         assert!(left > 1360.0 - 620.0, "the panel is about 560 wide, not {}", 1360.0 - left);
         let marking = h.get_by_label(&format!("{} Marking", icons::PLUS)).rect();
         assert!(marking.right() < 1350.0, "the roles to add wrap: {marking:?}");
@@ -6181,7 +6186,7 @@ mod ui_tests {
         session(&mut h).selected = Some(aisha);
         session(&mut h).view = View::List(Category::Projects("BEng".into()));
         h.run_steps(4);
-        let left = h.get_by_label_contains("DETAILS").rect().left();
+        let left = h.get_by_label(&details_title()).rect().left();
         assert!(left > 1360.0 - 620.0, "back to about 560 wide, not {}", 1360.0 - left);
     }
 }

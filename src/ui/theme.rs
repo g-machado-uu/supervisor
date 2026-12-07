@@ -382,6 +382,78 @@ pub fn section_with<R>(
     state.show_body_unindented(ui, add).map(|r| r.inner)
 }
 
+/// A card of the details panel that folds: its heading is a caret, an icon
+/// and a title in the card's colour, with `right` at the end of the row
+/// (shown while open). `open` opens it whatever was left. Returns the card
+/// and what `add` returned, if open.
+#[allow(clippy::too_many_arguments)]
+pub fn fold_card<R>(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    (icon, title, color): (&str, &str, Color32),
+    default_open: bool,
+    open: bool,
+    right: impl FnOnce(&mut Ui),
+    add: impl FnOnce(&mut Ui) -> R,
+) -> (Response, Option<R>) {
+    let out = card_frame(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let id = ui.make_persistent_id(id_salt);
+        let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open);
+        if open {
+            state.set_open(true);
+        }
+        let is_open = state.is_open();
+        let label = format!("{icon}  {title}");
+        let text = fg(ui, color);
+        let galley = ui.painter().layout_no_wrap(label.clone(), semibold_font(15.0), text);
+        let toggled = ui
+            .horizontal(|ui| {
+                let size = egui::vec2(20.0 + galley.size().x, galley.size().y.max(24.0));
+                let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+                resp.widget_info(|| WidgetInfo::selected(egui::Role::DisclosureTriangle, true, is_open, &label));
+                let caret = if is_open { icons::CARET_DOWN } else { icons::CARET_RIGHT };
+                let hover = resp.hovered();
+                ui.painter().text(
+                    Pos2::new(rect.left(), rect.center().y),
+                    Align2::LEFT_CENTER,
+                    caret,
+                    FontId::proportional(12.0),
+                    if hover { ink(ui) } else { muted(ui) },
+                );
+                ui.painter().galley(Pos2::new(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0), galley, text);
+                if is_open {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
+                }
+                resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(if is_open { "Fold away" } else { "Show" })
+                    .clicked()
+            })
+            .inner;
+        if toggled {
+            state.toggle(ui);
+        }
+        if state.is_open() {
+            ui.add_space(6.0);
+        }
+        state.show_body_unindented(ui, add).map(|r| r.inner)
+    });
+    (out.response, out.inner)
+}
+
+/// A quiet button for removing or deleting: red text, a frame only when
+/// pointed at.
+pub fn remove_button(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let color = fg(ui, RED);
+    ui.add(egui::Button::new(RichText::new(text).color(color)).frame_when_inactive(false))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A small bin to remove a row: no frame until pointed at.
+pub fn trash_button(ui: &mut Ui) -> Response {
+    ui.add(egui::Button::new(RichText::new(icons::TRASH).color(muted(ui))).small().frame_when_inactive(false))
+}
+
 /// Serif page title with a muted subtitle, and room for actions on the right.
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
     let heading = |ui: &mut Ui| {

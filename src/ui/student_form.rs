@@ -171,13 +171,14 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
     ui.add_space(10.0);
 
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        theme::card(ui, "", |ui| {
+        {
             let eye = |ui: &mut Ui| {
                 if theme::eye_button(ui, shown.details, "the student's details") {
                     shown.details = !shown.details;
                 }
             };
-            theme::section_with(ui, "Details", eye, |ui| {
+            let details = (icons::STUDENT, "Details", theme::ink(ui));
+            theme::fold_card(ui, "details", details, true, false, eye, |ui| {
                 widgets::form_grid(ui, "details-grid", |ui| {
                     let external = s.external();
                     ui.label(crate::model::id_label(external));
@@ -277,38 +278,11 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
                 });
                 widgets::notes(ui, &mut s.notes, "General notes…");
             });
-        });
+        }
 
         if s.follows_modules(settings) {
             ui.add_space(10.0);
             modules::card(ui, s, settings, shown);
-        }
-
-        if s.fyp.is_none() || s.phd.is_none() || s.placement.is_none() || s.advisee.is_none() || s.marking.is_none() {
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Add role").color(theme::muted(ui)));
-                if s.fyp.is_none() && ui.button(format!("{} Project supervision", icons::PLUS)).clicked() {
-                    s.fyp = Some(FypRecord::default());
-                }
-                if s.phd.is_none() && ui.button(format!("{} Research (PhD / MSc)", icons::PLUS)).clicked() {
-                    s.phd = Some(PhdRecord::default());
-                }
-                if s.placement.is_none() && ui.button(format!("{} Placement", icons::PLUS)).clicked() {
-                    s.placement = Some(PlacementRecord::default());
-                }
-                if s.advisee.is_none() && ui.button(format!("{} Studies Advisee", icons::PLUS)).clicked() {
-                    s.advisee = Some(AdviseeRecord::default());
-                }
-                if s.marking.is_none()
-                    && ui
-                        .button(format!("{} Marking", icons::PLUS))
-                        .on_hover_text("I mark their work (second marker, or a placement report) but don't supervise them")
-                        .clicked()
-                {
-                    s.marking = Some(MarkingRecord::default());
-                }
-            });
         }
 
         // At most one invite button is clicked per frame.
@@ -350,11 +324,35 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
             action = FormAction::Share(share);
         }
 
+        if s.fyp.is_none() || s.phd.is_none() || s.placement.is_none() || s.advisee.is_none() || s.marking.is_none() {
+            ui.add_space(14.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Add role").color(theme::muted(ui)));
+                if s.fyp.is_none() && ui.button(format!("{} Project supervision", icons::PLUS)).clicked() {
+                    s.fyp = Some(FypRecord::default());
+                }
+                if s.phd.is_none() && ui.button(format!("{} Research (PhD / MSc)", icons::PLUS)).clicked() {
+                    s.phd = Some(PhdRecord::default());
+                }
+                if s.placement.is_none() && ui.button(format!("{} Placement", icons::PLUS)).clicked() {
+                    s.placement = Some(PlacementRecord::default());
+                }
+                if s.advisee.is_none() && ui.button(format!("{} Studies Advisee", icons::PLUS)).clicked() {
+                    s.advisee = Some(AdviseeRecord::default());
+                }
+                if s.marking.is_none()
+                    && ui
+                        .button(format!("{} Marking", icons::PLUS))
+                        .on_hover_text("I mark their work (second marker, or a placement report) but don't supervise them")
+                        .clicked()
+                {
+                    s.marking = Some(MarkingRecord::default());
+                }
+            });
+        }
+
         ui.add_space(16.0);
-        if ui
-            .button(RichText::new(format!("{} Delete student…", icons::TRASH)).color(theme::fg(ui, theme::RED)))
-            .clicked()
-        {
+        if theme::remove_button(ui, format!("{} Delete student…", icons::TRASH)).clicked() {
             action = FormAction::Delete;
         }
         ui.add_space(8.0);
@@ -366,27 +364,14 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
 fn role_section(ui: &mut Ui, role: Role, jump: Option<Role>, action: &mut FormAction, add: impl FnOnce(&mut Ui)) {
     let (icon, color) = role.style();
     ui.add_space(10.0);
-    let card = theme::card_frame(ui).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        let title = theme::semibold(format!("{icon}  {}", role.label()))
-            .size(15.0)
-            .color(theme::fg(ui, color));
-        egui::CollapsingHeader::new(title)
-            .id_salt(role.label())
-            .default_open(true)
-            .open((jump == Some(role)).then_some(true))
-            .show(ui, |ui| {
-                add(ui);
-                ui.add_space(4.0);
-                if ui
-                    .small_button(RichText::new(format!("Remove {} record…", role.label())).color(theme::muted(ui)))
-                    .clicked()
-                {
-                    *action = FormAction::RemoveRole(role);
-                }
-            });
+    let (card, _) = theme::fold_card(ui, role.label(), (icon, role.label(), color), true, jump == Some(role), |_| {}, |ui| {
+        add(ui);
+        ui.add_space(8.0);
+        if theme::remove_button(ui, format!("Remove {} record…", role.label())).clicked() {
+            *action = FormAction::RemoveRole(role);
+        }
     });
     if jump == Some(role) {
-        ui.scroll_to_rect(card.response.rect, Some(Align::TOP));
+        ui.scroll_to_rect(card.rect, Some(Align::TOP));
     }
 }
