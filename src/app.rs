@@ -1045,7 +1045,9 @@ impl Session {
                     let count = cat.count(&self.db);
                     (View::List(cat), icon, label, count)
                 };
-                let sections: Vec<(&str, Vec<(View, &str, String, usize)>)> = vec![
+                // A list in the sidebar: where it goes, its icon, name and count.
+                type Entry<'a> = (View, &'a str, String, usize);
+                let sections: Vec<(&str, Vec<Entry<'_>>)> = vec![
                     (
                         "Project students",
                         lists.into_iter().map(|l| entry(Category::Projects(l.clone()), icons::BOOK_OPEN_TEXT, l)).collect(),
