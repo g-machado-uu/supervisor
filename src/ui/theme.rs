@@ -202,6 +202,30 @@ pub fn soft(ui: &Ui, c: Color32) -> Color32 {
     }
 }
 
+/// Fades the bottom of a scrolled list into `fill` with a small chevron, so a
+/// cut-off list shows that it goes on.
+pub fn more_below(ui: &Ui, rect: Rect, fill: Color32) {
+    const H: f32 = 28.0;
+    let fade = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - H), rect.max);
+    let mut mesh = egui::Mesh::default();
+    let clear = fill.gamma_multiply(0.0);
+    mesh.colored_vertex(fade.left_top(), clear);
+    mesh.colored_vertex(fade.right_top(), clear);
+    mesh.colored_vertex(fade.left_bottom(), fill);
+    mesh.colored_vertex(fade.right_bottom(), fill);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 3, 2);
+    let painter = ui.painter_at(rect);
+    painter.add(mesh);
+    painter.text(
+        Pos2::new(fade.center().x, fade.bottom() - 7.0),
+        Align2::CENTER_CENTER,
+        icons::CARET_DOWN,
+        FontId::proportional(13.0),
+        muted(ui),
+    );
+}
+
 pub fn sidebar_fill(ui: &Ui) -> Color32 {
     if ui.visuals().dark_mode { DARK_SIDEBAR } else { POWDER }
 }
@@ -437,7 +461,7 @@ pub fn avatar(ui: &mut Ui, name: &str, size: f32) -> Response {
 /// A sidebar entry: icon, label and an optional count, with the selected one
 /// raised as a card-coloured pill.
 pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, selected: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::click());
     resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, label));
     let dark = ui.visuals().dark_mode;
     let ink = if dark { DARK_INK } else { INK };

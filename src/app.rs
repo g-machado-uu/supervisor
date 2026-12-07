@@ -954,7 +954,7 @@ impl Session {
 
                 ui.spacing_mut().item_spacing.y = 3.0;
                 let section = |ui: &mut Ui, text: &str| {
-                    ui.add_space(12.0);
+                    ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         ui.add_space(14.0);
                         ui.label(
@@ -977,7 +977,7 @@ impl Session {
                 // The lists scroll when the window is too short for them, so the
                 // buttons at the bottom always show.
                 let lists_height = (ui.available_height() - 96.0).max(120.0);
-                egui::ScrollArea::vertical()
+                let scroll = egui::ScrollArea::vertical()
                     .max_height(lists_height)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
@@ -1005,6 +1005,11 @@ impl Session {
                         ui.add_space(10.0);
                         nav(ui, View::List(Category::All), icons::USERS_THREE, "All Students", Some(Category::All.count(&self.db)));
                     });
+                // Lists cut off by a short window: say there are more below.
+                let hidden = scroll.content_size.y - scroll.inner_rect.height() - scroll.state.clamped_offset().y;
+                if hidden > 4.0 {
+                    theme::more_below(ui, scroll.inner_rect, theme::sidebar_fill(ui));
+                }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
@@ -1104,10 +1109,14 @@ impl Session {
         let frame = egui::Frame::side_top_panel(ui.style())
             .fill(ui.visuals().window_fill)
             .inner_margin(egui::Margin { left: 20, right: 14, top: 20, bottom: 8 });
+        // Wide forms would otherwise stretch the panel until the list beside it
+        // is crushed; keep room for the list's name column and header.
+        let max = (ui.available_width() - 440.0).max(420.0);
         egui::Panel::right("detail")
             .resizable(true)
             .default_size(500.0)
             .min_size(420.0)
+            .max_size(max)
             .frame(frame)
             .show(ui, |ui| {
                 action = student_form::show(ui, student, settings, dup, &mut shown);
@@ -5488,6 +5497,8 @@ mod ui_tests {
             s.db_print = storage::fingerprint(&s.db);
             id
         };
+        // No pointer resting in the middle of the still pictures.
+        h.event(egui::Event::PointerGone);
         h.run_steps(3);
         shot(&mut h, "dashboard");
         {

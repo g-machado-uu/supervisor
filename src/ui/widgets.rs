@@ -563,12 +563,20 @@ pub fn meetings_editor(
                                 ui.checkbox(&mut m.held, "Held");
                             }
                             // Here they wrap to a new line when short of room,
-                            // rather than run over the title and its chip.
-                            ui.horizontal(|ui| {
+                            // rather than run over the title and its chip, or
+                            // widen the panel.
+                            // Their width is known from the last frame.
+                            let width_id = ui.scope_id().with("share-width");
+                            let width: f32 = ui.data(|d| d.get_temp(width_id)).unwrap_or(0.0);
+                            if ui.max_rect().right() - ui.cursor().left() < width {
+                                ui.end_row();
+                            }
+                            let row = ui.horizontal(|ui| {
                                 if let Some(share) = share_buttons(ui, m.date.is_some(), || m.uid()) {
                                     invite = Some(share);
                                 }
                             });
+                            ui.data_mut(|d| d.insert_temp(width_id, row.response.rect.width()));
                         });
                         meeting_clash_alert(ui, m, settings, timetable);
                         ui.horizontal(|ui| {
