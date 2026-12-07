@@ -207,7 +207,7 @@ pub fn show(
         security;
     let idle = working.is_none();
     theme::page_header(ui, "Settings", "Academic calendar, courses, invitations, security and version", |_| {});
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().id_salt("settings-page").auto_shrink(false).show(ui, |ui| {
         ui.set_max_width(920.0);
         ui.spacing_mut().item_spacing.y = 14.0;
         theme::card(ui, "Academic year", |ui| {

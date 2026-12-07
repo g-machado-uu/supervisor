@@ -78,7 +78,9 @@ pub fn show(ui: &mut Ui, db: &Database, events: &[Event], attention: &[Attention
         }
     });
 
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    // Each page scrolls on its own: without an id of its own this one would
+    // share the scroll position of Settings and the calendar.
+    egui::ScrollArea::vertical().id_salt("dashboard-page").auto_shrink(false).show(ui, |ui| {
         // Keep the cards clear of the scroll bar.
         ui.set_max_width(ui.available_width() - 12.0);
         if tiles(ui, db, events, today, &mut action) {

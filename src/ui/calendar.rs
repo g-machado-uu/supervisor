@@ -756,6 +756,7 @@ fn list(
     }
 
     egui::ScrollArea::vertical()
+        .id_salt("calendar-list-page")
         .auto_shrink(false)
         .show(ui, |ui| {
             for (first, items) in weeks {
@@ -995,6 +996,7 @@ fn month(
             .color(theme::muted(ui)),
     );
     egui::ScrollArea::vertical()
+        .id_salt("calendar-month-page")
         .auto_shrink(false)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
