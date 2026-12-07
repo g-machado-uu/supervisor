@@ -5469,7 +5469,7 @@ mod ui_tests {
         h.get_by_label(&field).click();
         h.run_steps(3);
         assert!(h.query_by_label("Today").is_some());
-        h.get_by_label("Academic year").click();
+        h.get(By::new().label("Academic year").role(AkRole::Label)).click();
         h.run_steps(3);
         assert!(h.query_by_label("Today").is_none());
         assert_eq!(session(&mut h).db.settings.sem1_start, Some(in_february));
@@ -5923,5 +5923,43 @@ mod ui_tests {
             }
         }
         theme::set_palette(&h.ctx, 0);
+    }
+
+    /// Beside the cards of Settings is a list of them: a click scrolls to
+    /// the card, and the card being read is marked.
+    #[test]
+    fn settings_contents_go_to_a_card() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        h.set_size(egui::vec2(1600.0, 900.0));
+        session(&mut h).view = View::Settings;
+        h.event(egui::Event::PointerGone);
+        h.run_steps(3);
+        let link = |name: &'static str| By::new().label(name).role(AkRole::Link);
+        assert_eq!(h.get(link("Academic year")).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+        assert_eq!(h.get(link("Security")).accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+        let page_top = h.get(link("Academic year")).rect().top();
+        h.get(link("Security")).click();
+        // The scroll is animated.
+        for _ in 0..40 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        h.run_steps(2);
+        let card = h.get_by_label("SECURITY").rect();
+        assert!((card.top() - page_top).abs() < 40.0, "the Security card is at the top: {card:?}, list at {page_top}");
+        assert_eq!(h.get(link("Security")).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+        assert_eq!(h.get(link("Academic year")).accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+        shot(&mut h, "settings_contents_security");
+        // The last cards can't reach the top; the one clicked is marked.
+        h.get(link("About")).click();
+        for _ in 0..40 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        h.run_steps(2);
+        assert!(h.get_by_label("ABOUT").rect().bottom() <= 900.0);
+        assert_eq!(h.get(link("About")).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+        shot(&mut h, "settings_contents_about");
     }
 }

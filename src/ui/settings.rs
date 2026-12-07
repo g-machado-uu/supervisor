@@ -195,6 +195,91 @@ fn auto_lock_label(minutes: u32) -> String {
     }
 }
 
+/// Settings is shown with a list of its cards beside them from this width
+/// of page on.
+const CONTENTS_FROM: f32 = 860.0;
+const CONTENTS_WIDTH: f32 = 180.0;
+const CONTENTS_GAP: f32 = 32.0;
+/// Temporary-data keys: the card to scroll to, and the card last gone to.
+const GOTO: &str = "settings-goto";
+const CHOSEN: &str = "settings-chosen";
+
+/// The cards of Settings, listed beside them so that one can be gone to
+/// with a click; the one being read is marked.
+struct Contents {
+    /// Each card's title and where it was drawn this frame.
+    cards: Vec<(&'static str, egui::Rect)>,
+    /// The card clicked in the list last frame, to scroll to.
+    goto: Option<&'static str>,
+}
+
+impl Contents {
+    fn card<R>(&mut self, ui: &mut Ui, title: &'static str, add: impl FnOnce(&mut Ui) -> R) -> R {
+        if !self.cards.is_empty() {
+            ui.add_space(8.0);
+        }
+        let out = ui.scope(|ui| theme::card(ui, title, add));
+        let rect = out.response.rect;
+        if self.goto == Some(title) {
+            ui.scroll_to_rect(rect.expand2(egui::vec2(0.0, 8.0)), Some(egui::Align::TOP));
+        }
+        self.cards.push((title, rect));
+        out.inner
+    }
+
+    /// The list, in `rect`, which stays put while the cards scroll.
+    fn list(&self, ui: &mut Ui, rect: egui::Rect) {
+        use egui::{Align2, CornerRadius, FontId, Sense, Stroke, vec2};
+        let view = ui.clip_rect();
+        let chosen = ui.data(|d| d.get_temp::<&'static str>(egui::Id::unique(CHOSEN)));
+        // The card at the top of the page; but the last cards can't be
+        // scrolled up there, so at the end the one clicked is marked.
+        let at_end = self.cards.last().is_some_and(|(_, r)| r.bottom() <= view.bottom() + 1.0);
+        let reading = self.cards.iter().rev().find(|(_, r)| r.top() <= view.top() + 40.0).or(self.cards.first()).map(|c| c.0);
+        let current = match chosen {
+            Some(t) if at_end && self.cards.iter().any(|(n, r)| *n == t && r.intersects(view)) => Some(t),
+            _ => reading,
+        };
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        theme::card_title(&mut ui, "On this page");
+        let top = ui.cursor().top();
+        let line = ui.visuals().widgets.noninteractive.bg_stroke.color;
+        let mut marked = None;
+        for (title, _) in &self.cards {
+            let name = title.trim_end_matches(" (optional)");
+            let (r, resp) = ui.allocate_exact_size(vec2(rect.width(), 28.0), Sense::click());
+            let here = current == Some(*title);
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Link, true, here, name));
+            if resp.hovered() {
+                ui.painter().rect_filled(r.with_min_x(r.left() + 6.0), CornerRadius::same(6), ui.visuals().widgets.hovered.weak_bg_fill);
+            }
+            let (font, color) = if here {
+                (theme::semibold_font(13.0), theme::ink(&ui))
+            } else if resp.hovered() {
+                (FontId::proportional(13.0), theme::ink(&ui))
+            } else {
+                (FontId::proportional(13.0), theme::muted(&ui))
+            };
+            ui.painter().text(egui::pos2(r.left() + 14.0, r.center().y), Align2::LEFT_CENTER, name, font, color);
+            if here {
+                marked = Some(r.y_range());
+            }
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::unique(GOTO), *title);
+                    d.insert_temp(egui::Id::unique(CHOSEN), *title);
+                });
+            }
+        }
+        let painter = ui.painter();
+        painter.vline(rect.left(), top..=ui.cursor().top(), Stroke::new(1.0, line));
+        if let Some(y) = marked {
+            painter.vline(rect.left(), y.shrink(4.0), Stroke::new(2.0, theme::fg(&ui, theme::accent())));
+        }
+    }
+}
+
 /// `in_use` counts the project students on each course (by id).
 pub fn show(
     ui: &mut Ui,
@@ -206,11 +291,17 @@ pub fn show(
     let Security { data_path, key_file_on, weak_password, password: pw, key_file: kf, backup_copy, backup_message, working } =
         security;
     let idle = working.is_none();
-    theme::page_header(ui, "Settings", "Academic calendar, courses, invitations, security and version", |_| {});
+    theme::page_header(ui, "Settings", "Academic year, courses, calendar, appearance, security and version", |_| {});
+    let goto = ui.data_mut(|d| d.remove_temp::<&'static str>(egui::Id::unique(GOTO)));
+    let mut contents = Contents { cards: Vec::new(), goto };
     egui::ScrollArea::vertical().id_salt("settings-page").auto_shrink(false).show(ui, |ui| {
-        ui.set_max_width(920.0);
+        // Beside the cards, when there's room, a list of them to go to.
+        let wide = ui.available_width() >= CONTENTS_FROM;
+        let width = if wide { (ui.available_width() - CONTENTS_WIDTH - CONTENTS_GAP).min(920.0) } else { 920.0 };
+        let left = ui.max_rect().left();
+        ui.set_max_width(width);
         ui.spacing_mut().item_spacing.y = 14.0;
-        theme::card(ui, "Academic year", |ui| {
+        contents.card(ui, "Academic year", |ui| {
             widgets::form_grid(ui, "year-grid", |ui| {
                 ui.label("Academic year");
                 ui.horizontal(|ui| {
@@ -244,13 +335,11 @@ pub fn show(
             );
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Courses", |ui| {
+        contents.card(ui, "Courses", |ui| {
             courses_editor(ui, &mut settings.programmes, in_use);
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Modules & coursework", |ui| {
+        contents.card(ui, "Modules & coursework", |ui| {
             ui.label(
                 RichText::new("Each module applies to one or more courses. SUST modules are kept separate so their dates and coursework can differ.")
                     .small()
@@ -284,8 +373,7 @@ pub fn show(
             }
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Marking deadlines", |ui| {
+        contents.card(ui, "Marking deadlines", |ui| {
             widgets::form_grid(ui, "marking-deadlines-grid", |ui| {
                 ui.label("Remind me");
                 ui.horizontal(|ui| {
@@ -315,8 +403,7 @@ pub fn show(
             );
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Pending modules", |ui| {
+        contents.card(ui, "Pending modules", |ui| {
             widgets::form_grid(ui, "pending-modules-grid", |ui| {
                 ui.label("Course director from");
                 ui.horizontal(|ui| {
@@ -339,13 +426,11 @@ pub fn show(
             );
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "External programmes", |ui| {
+        contents.card(ui, "External programmes", |ui| {
             br_rules_editor(ui, &mut settings.br_rules);
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Invitations", |ui| {
+        contents.card(ui, "Invitations", |ui| {
             widgets::form_grid(ui, "invite-grid", |ui| {
                 ui.label("Your name");
                 widgets::text_field(ui, &mut settings.my_name, "Shown to students as the organiser");
@@ -381,8 +466,7 @@ pub fn show(
             );
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Calendar", |ui| {
+        contents.card(ui, "Calendar", |ui| {
             widgets::form_grid(ui, "calendar-grid", |ui| {
                 ui.label("Weeks start on");
                 ui.horizontal(|ui| {
@@ -406,8 +490,7 @@ pub fn show(
             );
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Appearance", |ui| {
+        contents.card(ui, "Appearance", |ui| {
             widgets::form_grid(ui, "look-grid", |ui| {
                 ui.label("Mode");
                 ui.horizontal(|ui| {
@@ -424,8 +507,7 @@ pub fn show(
             });
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Privacy", |ui| {
+        contents.card(ui, "Privacy", |ui| {
             ui.checkbox(&mut settings.start_private, "Hide names when Supervisor opens")
                 .on_hover_text("Start in privacy mode, as if “Hide names” on the dashboard had been clicked. “Show names” shows them.");
             ui.checkbox(&mut settings.hide_external_ids, "Hide the registration numbers of external students");
@@ -446,8 +528,7 @@ pub fn show(
             );
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Security", |ui| {
+        contents.card(ui, "Security", |ui| {
             ui.label(format!("Data file: {data_path}"));
             ui.label(
                 RichText::new("Encrypted with Argon2id + XChaCha20-Poly1305. Keeps a backup of the file as it was when you unlocked it, or last clicked Save (.bak).")
@@ -526,15 +607,13 @@ pub fn show(
             }
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Backup copy (optional)", |ui| {
+        contents.card(ui, "Backup copy (optional)", |ui| {
             if let Some(next) = backup_card(ui, backup_copy, backup_message) {
                 action = next;
             }
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "Key file (optional)", |ui| {
+        contents.card(ui, "Key file (optional)", |ui| {
             if key_file_on {
                 ui.colored_label(
                     theme::fg(ui, theme::GREEN),
@@ -586,8 +665,7 @@ pub fn show(
             }
         });
 
-        ui.add_space(8.0);
-        theme::card(ui, "About", |ui| {
+        contents.card(ui, "About", |ui| {
             ui.horizontal(|ui| {
                 theme::icon_badge(ui, icons::GRADUATION_CAP, theme::accent(), 40.0);
                 ui.vertical(|ui| {
@@ -605,6 +683,14 @@ pub fn show(
                     .color(theme::muted(ui)),
             );
         });
+        if wide {
+            let view = ui.clip_rect();
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(left + width + CONTENTS_GAP, view.top() + 4.0),
+                egui::vec2(CONTENTS_WIDTH, view.height() - 4.0),
+            );
+            contents.list(ui, rect);
+        }
     });
     action
 }
