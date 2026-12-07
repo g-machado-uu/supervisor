@@ -27,7 +27,7 @@ use crate::ui::student_import::{self, StudentImport};
 use crate::ui::student_list::{self, Category, ListAction, ListState};
 use crate::ui::timetable::{self, TimetableDialog};
 use crate::ui::file_dialog::{self, Dialog};
-use crate::ui::{icons, theme, widgets};
+use crate::ui::{icons, palette, theme, widgets};
 
 const AUTOSAVE_DELAY: f64 = 1.0;
 
@@ -60,6 +60,10 @@ impl SupervisorApp {
     /// `data_file` overrides the last-used data file (e.g. from the command line).
     pub fn new(cc: &eframe::CreationContext<'_>, data_file: Option<std::path::PathBuf>) -> Self {
         theme::install(&cc.egui_ctx);
+        // Chosen per computer, like the size, so the unlock screen has it.
+        if let Some(index) = storage::palette_name().as_deref().and_then(palette::by_name) {
+            theme::set_palette(&cc.egui_ctx, index);
+        }
         // The saved preference is encrypted; follow the OS until unlocked.
         cc.egui_ctx.set_theme(egui::ThemePreference::System);
         // Chosen per computer: each screen may want its own size.
@@ -908,7 +912,7 @@ impl Session {
                     .show(ui, |ui| {
                         ui.set_max_width(560.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(icons::BELL).size(16.0).color(theme::fg(ui, theme::ACCENT)));
+                            ui.label(RichText::new(icons::BELL).size(16.0).color(theme::fg(ui, theme::accent())));
                             ui.label(msg);
                         });
                     });
@@ -956,7 +960,7 @@ impl Session {
         let resp = egui::Modal::new(Id::unique("shortcuts")).frame(theme::modal_frame(ui)).show(&ctx, |ui| {
             ui.set_width(440.0);
             ui.horizontal(|ui| {
-                theme::icon_badge(ui, icons::KEYBOARD, theme::ACCENT, 40.0);
+                theme::icon_badge(ui, icons::KEYBOARD, theme::accent(), 40.0);
                 ui.label(theme::serif("Keyboard shortcuts", 22.0));
             });
             for (title, rows) in groups {
@@ -989,11 +993,12 @@ impl Session {
         egui::Panel::left("nav")
             .exact_size(232.0)
             .frame(frame)
-            .show_separator_line(false)
+            // A line parts the sidebar from the page when they are one colour.
+            .show_separator_line(theme::sidebar_is_canvas(ui))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), egui::Sense::hover());
-                    ui.painter().rect_filled(rect, egui::CornerRadius::same(12), theme::ACCENT);
+                    ui.painter().rect_filled(rect, egui::CornerRadius::same(12), theme::accent());
                     ui.painter().text(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
@@ -1005,9 +1010,9 @@ impl Session {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.label(theme::serif("Supervisor", 21.0));
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&self.db.settings.academic_year).small().color(theme::muted(ui)));
+                            ui.label(RichText::new(&self.db.settings.academic_year).small().color(theme::sidebar_muted(ui)));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(RichText::new(theme::VERSION).small().color(theme::muted(ui)));
+                                ui.label(RichText::new(theme::VERSION).small().color(theme::sidebar_muted(ui)));
                             });
                         });
                     });
@@ -1023,7 +1028,7 @@ impl Session {
                             theme::semibold(text)
                                 .size(10.5)
                                 .extra_letter_spacing(1.0)
-                                .color(theme::muted(ui)),
+                                .color(theme::sidebar_muted(ui)),
                         );
                     });
                     ui.add_space(2.0);
@@ -1095,32 +1100,32 @@ impl Session {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (text, color, hover) = match &self.status {
                                 SaveStatus::Conflict => {
-                                    ui.label(RichText::new(format!("{} Not saved", icons::WARNING)).small().color(theme::fg(ui, theme::RED)))
+                                    ui.label(RichText::new(format!("{} Not saved", icons::WARNING)).small().color(theme::fg_on(ui, theme::RED, theme::sidebar_fill(ui))))
                                         .on_hover_text("The data file was changed somewhere else");
                                     return;
                                 }
                                 // Saved, but not to the backup copy. The row has no room for more.
                                 SaveStatus::Saved if let Some(problem) = self.vault.backup_copy().and_then(|c| c.problem.as_deref()) => (
                                     format!("{} Saved", icons::WARNING),
-                                    theme::fg(ui, theme::AMBER),
+                                    theme::fg_on(ui, theme::AMBER, theme::sidebar_fill(ui)),
                                     format!("Your data is saved, but the backup copy couldn't be. {problem}\nSee Settings › Backup copy."),
                                 ),
                                 SaveStatus::Saved => (
                                     format!("{} Saved", icons::FLOPPY_DISK),
-                                    theme::fg(ui, theme::GREEN),
+                                    theme::fg_on(ui, theme::GREEN, theme::sidebar_fill(ui)),
                                     "All changes are saved and encrypted.\nClick to save now and keep this version as the backup (Ctrl+S).".to_string(),
                                 ),
                                 SaveStatus::Pending
                                     if self.db.settings.manual_save && self.saving.is_none() && !self.save_requested && !self.save_once =>
                                 (
                                     format!("{} Save", icons::FLOPPY_DISK),
-                                    theme::fg(ui, theme::AMBER),
+                                    theme::fg_on(ui, theme::AMBER, theme::sidebar_fill(ui)),
                                     "You have unsaved changes. Click to save them (Ctrl+S).\nSaving is set to manual in Settings › Security.".to_string(),
                                 ),
-                                SaveStatus::Pending => ("Saving…".to_string(), theme::muted(ui), "Click to save now (Ctrl+S)".to_string()),
+                                SaveStatus::Pending => ("Saving…".to_string(), theme::sidebar_muted(ui), "Click to save now (Ctrl+S)".to_string()),
                                 SaveStatus::Error(e) => (
                                     format!("{} Save failed", icons::WARNING),
-                                    theme::fg(ui, theme::RED),
+                                    theme::fg_on(ui, theme::RED, theme::sidebar_fill(ui)),
                                     format!("{e}\nClick to try again."),
                                 ),
                             };
@@ -2129,7 +2134,7 @@ impl Session {
             let resp = egui::Modal::new(Id::unique("key-file-setup")).frame(theme::modal_frame(ui)).show(&ctx, |ui| {
                 ui.set_width(500.0);
                 ui.horizontal(|ui| {
-                    theme::icon_badge(ui, icons::KEY, theme::ACCENT, 40.0);
+                    theme::icon_badge(ui, icons::KEY, theme::accent(), 40.0);
                     ui.label(theme::serif("Back up your key file", 24.0));
                 });
                 ui.add_space(6.0);
@@ -2193,7 +2198,7 @@ impl Session {
             let resp = egui::Modal::new(Id::unique("new-student")).frame(theme::modal_frame(ui)).show(&ctx, |ui| {
                 ui.set_width(460.0);
                 ui.horizontal(|ui| {
-                    theme::icon_badge(ui, icons::STUDENT, theme::ACCENT, 40.0);
+                    theme::icon_badge(ui, icons::STUDENT, theme::accent(), 40.0);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.label(theme::serif("Add student", 24.0));
@@ -2305,7 +2310,7 @@ impl Session {
             let resp = egui::Modal::new(Id::unique("reveal")).frame(theme::modal_frame(ui)).show(&ctx, |ui| {
                 ui.set_width(420.0);
                 ui.horizontal(|ui| {
-                    theme::icon_badge(ui, icons::EYE, theme::ACCENT, 40.0);
+                    theme::icon_badge(ui, icons::EYE, theme::accent(), 40.0);
                     ui.label(theme::serif(title, 22.0));
                 });
                 ui.add_space(4.0);
@@ -2440,7 +2445,7 @@ impl Session {
         let resp = egui::Modal::new(Id::unique("rar-notes-dialog")).frame(theme::modal_frame(ui)).show(ctx, |ui| {
             ui.set_width(560.0);
             ui.horizontal(|ui| {
-                theme::icon_badge(ui, icons::NOTE_PENCIL, theme::ACCENT, 40.0);
+                theme::icon_badge(ui, icons::NOTE_PENCIL, theme::accent(), 40.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.label(theme::serif("RAR Notes", 22.0));
@@ -3020,7 +3025,7 @@ mod ui_tests {
         assert!(h.query_by_label_contains("(Settings)").is_some(), "the date from Settings");
         shot(&mut h, "31_marking_due_in_the_panel");
         session(&mut h).view = View::Settings;
-        h.set_size(egui::vec2(1360.0, 3600.0));
+        h.set_size(egui::vec2(1360.0, 4200.0));
         h.run_steps(3);
         h.get_by_label("MEC526 – Research Methods and Management (Semester 1)").click();
         h.run_steps(3);
@@ -3380,7 +3385,7 @@ mod ui_tests {
         let path = dir.path().join("data.svt");
         let mut h = create_and_unlock(&path, false);
         session(&mut h).view = View::Settings;
-        h.set_size(egui::vec2(1360.0, 3600.0));
+        h.set_size(egui::vec2(1360.0, 4200.0));
         h.run_steps(3);
         let fields: Vec<_> = h.get_all_by_role(AkRole::PasswordInput).collect();
         for (field, text) in fields.iter().zip([PASSWORD, NEW, NEW]) {
@@ -5876,5 +5881,47 @@ mod ui_tests {
             h.run_steps(4);
             shot(&mut h, &format!("size_{size}_settings"));
         }
+    }
+
+    /// A palette chosen in Settings restyles everything at once, in light
+    /// and dark mode.
+    #[test]
+    fn palette_is_chosen_in_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        let today = crate::ui::widgets::today();
+        {
+            let s = session(&mut h);
+            s.db.settings.sem1_start = Some(today - Days::days(30));
+            s.db.students.extend(demo_students(today));
+            s.db_print = storage::fingerprint(&s.db);
+            s.view = View::Settings;
+        }
+        h.event(egui::Event::PointerGone);
+        h.run_steps(3);
+        assert_eq!(palette::index(), 0);
+        let slate = || By::new().label("Slate").role(AkRole::RadioButton);
+        h.get(slate()).scroll_to_me();
+        h.run_steps(3);
+        h.get(slate()).click();
+        h.run_steps(3);
+        assert_eq!(palette::index(), 2);
+        assert_eq!(h.ctx.global_style().visuals.panel_fill, palette::PALETTES[2].light.canvas);
+        shot(&mut h, "palette_settings");
+        for (i, p) in palette::PALETTES.iter().enumerate() {
+            theme::set_palette(&h.ctx, i);
+            for dark in [false, true] {
+                {
+                    let s = session(&mut h);
+                    s.view = View::Dashboard;
+                    s.db.settings.dark_mode = dark;
+                }
+                h.run_steps(4);
+                let want = if dark { p.dark.canvas } else { p.light.canvas };
+                assert_eq!(h.ctx.global_style().visuals.panel_fill, want, "{} dark {dark}", p.name);
+                shot(&mut h, &format!("palette_{}_{}", p.name.to_lowercase(), if dark { "dark" } else { "light" }));
+            }
+        }
+        theme::set_palette(&h.ctx, 0);
     }
 }

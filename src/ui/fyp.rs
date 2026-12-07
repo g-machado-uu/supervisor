@@ -75,7 +75,7 @@ pub fn show(ui: &mut Ui, fyp: &mut FypRecord, settings: &Settings, timetable: &T
             any_module = true;
             ui.label(
                 theme::semibold(format!("{} – {} · {}", module.code, module.name, module.semester.label()))
-                    .color(theme::fg(ui, theme::ACCENT)),
+                    .color(theme::fg(ui, theme::accent())),
             );
             if module.courseworks.is_empty() {
                 ui.label(

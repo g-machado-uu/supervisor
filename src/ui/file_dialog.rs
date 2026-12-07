@@ -54,7 +54,7 @@ pub fn waiting(ui: &egui::Ui) {
     egui::Modal::new(egui::Id::unique("file-dialog-open")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
         ui.set_width(380.0);
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::FLOPPY_DISK, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::FLOPPY_DISK, theme::accent(), 40.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.label(theme::serif("Choose a file", 22.0));

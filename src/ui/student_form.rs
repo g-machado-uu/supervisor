@@ -22,7 +22,7 @@ impl Role {
     /// Icon and colour of its chip and section.
     fn style(self) -> (&'static str, egui::Color32) {
         match self {
-            Role::Fyp => (icons::BOOK_OPEN_TEXT, theme::ACCENT),
+            Role::Fyp => (icons::BOOK_OPEN_TEXT, theme::accent()),
             Role::Phd => (icons::GRADUATION_CAP, theme::PLUM),
             Role::Placement => (icons::BUILDINGS, theme::AMBER),
             Role::Advisee => (icons::CHAT_CIRCLE_TEXT, theme::GREEN),
@@ -116,7 +116,7 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
                 action = FormAction::Close;
             }
             let filled = !s.timetable.is_empty();
-            let color = if filled { theme::fg(ui, theme::ACCENT) } else { theme::muted(ui) };
+            let color = if filled { theme::fg(ui, theme::accent()) } else { theme::muted(ui) };
             let timetable = ui.add(egui::Button::new(RichText::new(icons::CALENDAR_DOTS).size(17.0).color(color)).frame(false));
             // Named by what it does, for screen readers and tests.
             timetable.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Timetable"));

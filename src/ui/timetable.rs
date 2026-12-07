@@ -48,7 +48,7 @@ pub fn show(ui: &mut Ui, dlg: &mut TimetableDialog, s: &mut Student, settings: &
     let resp = egui::Modal::new(egui::Id::unique("student-timetable")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
         ui.set_width((screen.width() - 120.0).clamp(560.0, 860.0));
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::CALENDAR_DOTS, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::CALENDAR_DOTS, theme::accent(), 40.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(theme::serif("Timetable", 22.0));
@@ -176,7 +176,7 @@ fn grid(ui: &mut Ui, dlg: &mut TimetableDialog, timetable: &mut Timetable, row_h
 
     let painter = ui.painter();
     let muted = theme::muted(ui);
-    let accent = theme::fg(ui, theme::ACCENT);
+    let accent = theme::fg(ui, theme::accent());
     for (day, name) in TIMETABLE_DAYS.iter().enumerate() {
         let x = top.x + column * (day as f32 + 0.5);
         painter.text(pos2(x, rect.top() + heading / 2.0), Align2::CENTER_CENTER, name.to_uppercase(), theme::semibold_font(11.0), muted);
@@ -204,7 +204,7 @@ fn grid(ui: &mut Ui, dlg: &mut TimetableDialog, timetable: &mut Timetable, row_h
             let first = BusySlot { day, hour: block.start.hour() as u8 };
             let last = BusySlot { day, hour: block.end.hour() as u8 - 1 };
             let inner = cell(first).union(cell(last)).shrink(1.5);
-            painter.rect_filled(inner, radius, theme::soft(ui, theme::ACCENT));
+            painter.rect_filled(inner, radius, theme::soft(ui, theme::accent()));
             painter.rect_stroke(inner, radius, Stroke::new(1.0, accent), StrokeKind::Inside);
             painter.text(inner.center(), Align2::CENTER_CENTER, block.label(), theme::semibold_font(12.0), accent);
         }

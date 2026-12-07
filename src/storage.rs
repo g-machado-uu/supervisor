@@ -1067,6 +1067,32 @@ pub fn remember_ui_scale(scale: f32) {
     }
 }
 
+/// Non-secret preference file with the name of the colour palette chosen
+/// on this computer, so the unlock screen has it too.
+fn palette_file() -> Option<PathBuf> {
+    project_dirs().map(|d| d.config_dir().join("palette.txt"))
+}
+
+/// The name of the palette chosen on this computer, if one was.
+pub fn palette_name() -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    fs::read_to_string(palette_file()?).ok()
+}
+
+pub fn remember_palette(name: &str) {
+    // Tests change the palette; don't change the real app's.
+    if cfg!(test) {
+        return;
+    }
+    if let Some(f) = palette_file()
+        && f.parent().is_none_or(|dir| create_private_dir(dir).is_ok())
+    {
+        let _ = write_atomic(&f, name.as_bytes());
+    }
+}
+
 /// The window on this computer when it was last used: its size in logical
 /// pixels when not maximised, and whether it was maximised.
 #[derive(Clone, Copy, Debug, PartialEq)]

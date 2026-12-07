@@ -226,7 +226,7 @@ impl StudentImport {
         let resp = egui::Modal::new(egui::Id::unique("import-students")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
             ui.set_width((screen.width() - 120.0).clamp(560.0, 940.0));
             ui.horizontal(|ui| {
-                theme::icon_badge(ui, icons::DOWNLOAD_SIMPLE, theme::ACCENT, 40.0);
+                theme::icon_badge(ui, icons::DOWNLOAD_SIMPLE, theme::accent(), 40.0);
                 ui.vertical(|ui| {
                     let what = match self.kind {
                         SheetKind::Projects => "Import project students",
@@ -456,7 +456,7 @@ fn row_ui(ui: &mut Ui, kind: SheetKind, row: &mut Row, programmes: &[Course], sh
                 if e.nothing_to_do() {
                     theme::chip(ui, "Already in this list", theme::GREY);
                 } else if e.has_role {
-                    theme::chip(ui, "Fills in details", theme::ACCENT).on_hover_text(format!(
+                    theme::chip(ui, "Fills in details", theme::accent()).on_hover_text(format!(
                         "Already in this list. Ticked, the sheet fills in what is still empty: {}",
                         e.fills.join(", ")
                     ));
@@ -464,7 +464,7 @@ fn row_ui(ui: &mut Ui, kind: SheetKind, row: &mut Row, programmes: &[Course], sh
                     theme::chip(ui, "Archived student", theme::AMBER)
                         .on_hover_text(format!("Adding {role} brings this student back from the archive"));
                 } else {
-                    theme::chip(ui, "In another list", theme::ACCENT)
+                    theme::chip(ui, "In another list", theme::accent())
                         .on_hover_text(format!("Already in Supervisor: {role} is added to the same student"));
                 }
             }

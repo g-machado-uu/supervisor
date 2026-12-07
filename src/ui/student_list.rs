@@ -399,7 +399,7 @@ fn table(
                                 theme::chip(
                                     ui,
                                     db.settings.programme_short(&f.programme),
-                                    theme::ACCENT,
+                                    theme::accent(),
                                 );
                             }
                         });
@@ -461,7 +461,7 @@ fn table(
                         match kind {
                             MarkingKind::Project => {
                                 row.col(|ui| {
-                                    theme::chip(ui, db.settings.programme_short(&m.programme), theme::ACCENT);
+                                    theme::chip(ui, db.settings.programme_short(&m.programme), theme::accent());
                                 });
                                 row.col(|ui| {
                                     ui.label(&m.supervisor_name);
@@ -501,7 +501,7 @@ fn table(
                                 theme::chip(
                                     ui,
                                     db.settings.programme_short(&f.programme),
-                                    theme::ACCENT,
+                                    theme::accent(),
                                 );
                             }
                             if let Some(p) = &s.phd {
@@ -552,7 +552,7 @@ fn marking_chip(ui: &mut Ui, m: &MarkingRecord, settings: &Settings) {
     } else if done == all {
         theme::chip(ui, format!("{} marked", icons::CHECK), theme::GREEN);
     } else {
-        theme::chip(ui, format!("{done}/{all} marked"), theme::ACCENT);
+        theme::chip(ui, format!("{done}/{all} marked"), theme::accent());
     }
 }
 
@@ -579,7 +579,7 @@ fn meeting_summary(
 fn meetings_chip(ui: &mut Ui, meetings: &[Meeting], settings: &Settings, today: NaiveDate) {
     let (next, held) = meeting_summary(meetings, settings, today);
     match next {
-        Some(d) => theme::chip(ui, format!("next {}", widgets::fmt_short(d)), theme::ACCENT),
+        Some(d) => theme::chip(ui, format!("next {}", widgets::fmt_short(d)), theme::accent()),
         None => theme::chip(ui, "none booked", theme::GREY),
     };
     ui.label(RichText::new(format!("{held} held")).small().color(theme::muted(ui)));
@@ -612,7 +612,7 @@ fn coursework_chip(ui: &mut Ui, f: &FypRecord, settings: &Settings, today: Naive
     } else if done == total {
         theme::GREEN
     } else {
-        theme::ACCENT
+        theme::accent()
     };
     theme::chip(ui, format!("{done}/{total} submitted"), color);
     if overdue > 0 {
@@ -637,7 +637,7 @@ fn next_deadline_chip(ui: &mut Ui, p: &PhdRecord, today: NaiveDate) {
     } else if step.milestone.reminder(step.lead).is_some_and(|r| r <= today) {
         theme::AMBER
     } else {
-        theme::ACCENT
+        theme::accent()
     };
     theme::chip(ui, format!("{} · {}", step.label, due.format("%d %b %Y")), color);
 }
@@ -647,11 +647,11 @@ pub fn visit_status(v: &Visit) -> (String, Color32) {
         return (format!("{} done", icons::CHECK), theme::GREEN);
     }
     if let Some(d) = v.date {
-        return (format!("booked {}", widgets::fmt_short(d)), theme::ACCENT);
+        return (format!("booked {}", widgets::fmt_short(d)), theme::accent());
     }
     match (v.request_sent, v.response) {
         (None, _) => ("not requested".into(), theme::GREY),
-        (Some(_), ReplyStatus::Replied) => ("replied – book date".into(), theme::ACCENT),
+        (Some(_), ReplyStatus::Replied) => ("replied – book date".into(), theme::accent()),
         (Some(_), ReplyStatus::Awaiting) => ("awaiting reply".into(), theme::AMBER),
         (Some(_), ReplyStatus::NoReply) => ("no reply".into(), theme::RED),
     }
@@ -664,14 +664,14 @@ pub fn semester_status(
 ) -> (String, Color32) {
     let (next, held) = meeting_summary(&c.meetings, settings, today);
     if let Some(d) = next {
-        return (format!("meeting {}", widgets::fmt_short(d)), theme::ACCENT);
+        return (format!("meeting {}", widgets::fmt_short(d)), theme::accent());
     }
     if held > 0 {
         return (format!("{} met ({held})", icons::CHECK), theme::GREEN);
     }
     match (c.contacted_on, c.reply) {
         (None, _) => ("not contacted".into(), theme::GREY),
-        (Some(_), ReplyStatus::Replied) => ("replied".into(), theme::ACCENT),
+        (Some(_), ReplyStatus::Replied) => ("replied".into(), theme::accent()),
         (Some(_), ReplyStatus::Awaiting) => ("awaiting reply".into(), theme::AMBER),
         (Some(_), ReplyStatus::NoReply) => ("no reply".into(), theme::RED),
     }

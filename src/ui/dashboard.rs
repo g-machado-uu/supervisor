@@ -159,7 +159,7 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
             for cat in row {
                 let (icon, color, caption) = match cat {
                     // Named as in the sidebar; the icon says what kind of list.
-                    Category::Projects(list) => (icons::BOOK_OPEN_TEXT, theme::ACCENT, list.clone()),
+                    Category::Projects(list) => (icons::BOOK_OPEN_TEXT, theme::accent(), list.clone()),
                     Category::Research(group) => (icons::GRADUATION_CAP, theme::PLUM, group.label().to_string()),
                     Category::Placement => (icons::BUILDINGS, theme::AMBER, "Placements".into()),
                     Category::Advisee => (icons::CHAT_CIRCLE_TEXT, theme::GREEN, "Advisees".into()),
@@ -458,7 +458,7 @@ fn mini_month(ui: &mut Ui, settings: &Settings, events: &[Event], today: NaiveDa
                     let centre = rect.center() - egui::vec2(0.0, 4.0);
                     let is_today = date == today;
                     if is_today {
-                        painter.circle_filled(centre, 12.0, theme::ACCENT);
+                        painter.circle_filled(centre, 12.0, theme::accent());
                     } else if resp.hovered() {
                         painter.circle_filled(centre, 12.0, ui.visuals().widgets.hovered.bg_fill);
                     }
@@ -512,7 +512,7 @@ fn teaching(ui: &mut Ui, db: &Database, today: NaiveDate) {
             let total = ((end - start).num_days() / 7 + 1).max(1);
             ui.label(theme::semibold(format!("Summer semester · week {week} of {total}")).size(18.0));
             ui.add_space(2.0);
-            theme::progress(ui, week as f32 / total as f32, theme::ACCENT, 8.0);
+            theme::progress(ui, week as f32 / total as f32, theme::accent(), 8.0);
             ui.add_space(2.0);
             ui.label(RichText::new(format!("Ends {}", end.format("%a %d %b"))).small().color(theme::muted(ui)));
             return;
@@ -555,7 +555,7 @@ fn teaching(ui: &mut Ui, db: &Database, today: NaiveDate) {
         };
         ui.label(theme::semibold(headline).size(18.0));
         ui.add_space(2.0);
-        theme::progress(ui, fraction, theme::ACCENT, 8.0);
+        theme::progress(ui, fraction, theme::accent(), 8.0);
         ui.add_space(2.0);
         ui.label(RichText::new(note).small().color(theme::muted(ui)));
     });
@@ -589,7 +589,7 @@ fn coursework(ui: &mut Ui, db: &Database, today: NaiveDate) {
             theme::ring(
                 ui,
                 104.0,
-                &[(done as f32, theme::GREEN), (due as f32, theme::ACCENT), (overdue as f32, theme::RED)],
+                &[(done as f32, theme::GREEN), (due as f32, theme::accent()), (overdue as f32, theme::RED)],
                 &pct,
                 "submitted",
             );
@@ -598,7 +598,7 @@ fn coursework(ui: &mut Ui, db: &Database, today: NaiveDate) {
                 ui.add_space(10.0);
                 for (n, label, color) in [
                     (done, "Submitted", theme::GREEN),
-                    (due, "Still to come", theme::ACCENT),
+                    (due, "Still to come", theme::accent()),
                     (overdue, "Overdue", theme::RED),
                 ] {
                     ui.horizontal(|ui| {

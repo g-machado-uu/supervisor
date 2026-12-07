@@ -13,7 +13,7 @@ use crate::model::{
     default_br_rules,
 };
 use crate::storage;
-use crate::ui::{icons, theme, widgets};
+use crate::ui::{icons, palette, theme, widgets};
 
 #[derive(Default)]
 pub struct PasswordForm {
@@ -237,20 +237,6 @@ pub fn show(
             });
             holidays_editor(ui, "settings", &mut settings.breaks);
             ui.add_space(6.0);
-            widgets::form_grid(ui, "look-grid", |ui| {
-                ui.label("Dashboard look-ahead");
-                ui.add(egui::DragValue::new(&mut settings.upcoming_days).range(1..=120).suffix(" days"));
-                ui.end_row();
-                ui.label("Appearance");
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut settings.dark_mode, false, format!("{} Light", icons::SUN));
-                    ui.selectable_value(&mut settings.dark_mode, true, format!("{} Dark", icons::MOON));
-                });
-                ui.end_row();
-                ui.label("Size");
-                ui_scale_slider(ui);
-                ui.end_row();
-            });
             ui.label(
                 RichText::new("Coursework set by teaching week is due at the start of that week (Monday if week 1 starts on a Monday); vacation weeks aren't counted. Give an explicit date to override. Repeating meetings run until teaching ends (through a week without lectures straight after it), not until the end of exams; those starting in the summer semester run until it ends.")
                     .small()
@@ -397,10 +383,17 @@ pub fn show(
 
         ui.add_space(8.0);
         theme::card(ui, "Calendar", |ui| {
-            ui.horizontal(|ui| {
+            widgets::form_grid(ui, "calendar-grid", |ui| {
                 ui.label("Weeks start on");
-                ui.selectable_value(&mut settings.week_starts_sunday, false, "Monday");
-                ui.selectable_value(&mut settings.week_starts_sunday, true, "Sunday");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut settings.week_starts_sunday, false, "Monday");
+                    ui.selectable_value(&mut settings.week_starts_sunday, true, "Sunday");
+                });
+                ui.end_row();
+                ui.label("Dashboard look-ahead");
+                ui.add(egui::DragValue::new(&mut settings.upcoming_days).range(1..=120).suffix(" days"))
+                    .on_hover_text("How far ahead Upcoming on the dashboard looks");
+                ui.end_row();
             });
             ui.add_space(6.0);
             if ui.button(format!("{} Export calendar (.ics)…", icons::EXPORT)).clicked() {
@@ -411,6 +404,24 @@ pub fn show(
                     .small()
                     .color(theme::muted(ui)),
             );
+        });
+
+        ui.add_space(8.0);
+        theme::card(ui, "Appearance", |ui| {
+            widgets::form_grid(ui, "look-grid", |ui| {
+                ui.label("Mode");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut settings.dark_mode, false, format!("{} Light", icons::SUN));
+                    ui.selectable_value(&mut settings.dark_mode, true, format!("{} Dark", icons::MOON));
+                });
+                ui.end_row();
+                ui.label("Palette");
+                palette_picker(ui);
+                ui.end_row();
+                ui.label("Size");
+                ui_scale_slider(ui);
+                ui.end_row();
+            });
         });
 
         ui.add_space(8.0);
@@ -578,7 +589,7 @@ pub fn show(
         ui.add_space(8.0);
         theme::card(ui, "About", |ui| {
             ui.horizontal(|ui| {
-                theme::icon_badge(ui, icons::GRADUATION_CAP, theme::ACCENT, 40.0);
+                theme::icon_badge(ui, icons::GRADUATION_CAP, theme::accent(), 40.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.label(theme::serif("Supervisor", 21.0));
@@ -655,6 +666,67 @@ fn backup_card(ui: &mut Ui, copy: Option<&storage::BackupCopy>, message: &Option
 
 /// The size of everything on screen, kept on this computer only. Applied
 /// when the slider is let go, so the slider doesn't move under the pointer.
+/// A small picture of each palette, in the current mode, named beneath;
+/// a click uses it.
+fn palette_picker(ui: &mut Ui) {
+    use egui::{CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, vec2};
+    let dark = ui.visuals().dark_mode;
+    // Top-aligned: centred, the pictures would hang below their row.
+    ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true), |ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        for (i, p) in palette::PALETTES.iter().enumerate() {
+            let s = if dark { &p.dark } else { &p.light };
+            let chosen = palette::index() == i;
+            let clicked = ui
+                .vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    let (shot, resp) = ui.allocate_exact_size(vec2(112.0, 62.0), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, p.name));
+                    let painter = ui.painter();
+                    let r = CornerRadius::same(8);
+                    painter.rect_filled(shot, r, s.canvas);
+                    // The sidebar, with the logo and three lists.
+                    let side = Rect::from_min_max(shot.min, Pos2::new(shot.left() + 30.0, shot.bottom()));
+                    painter.rect_filled(side, CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, s.sidebar);
+                    if s.sidebar == s.canvas {
+                        painter.vline(side.right(), side.y_range(), Stroke::new(1.0, s.line));
+                    }
+                    painter.rect_filled(Rect::from_min_size(side.min + vec2(7.0, 7.0), vec2(9.0, 9.0)), CornerRadius::same(2), p.accent);
+                    for n in 0..3 {
+                        let y = side.top() + 24.0 + n as f32 * 9.0;
+                        let bar = Rect::from_min_size(Pos2::new(side.left() + 7.0, y), vec2(16.0, 3.0));
+                        painter.rect_filled(bar, CornerRadius::same(1), s.sidebar_muted.gamma_multiply(0.6));
+                    }
+                    // A card with a title, a line of text and a button.
+                    let card = Rect::from_min_max(Pos2::new(side.right() + 8.0, shot.top() + 9.0), shot.max - vec2(9.0, 9.0));
+                    painter.rect_filled(card, CornerRadius::same(5), s.card);
+                    painter.rect_stroke(card, CornerRadius::same(5), Stroke::new(1.0, s.line), StrokeKind::Inside);
+                    let at = |x: f32, y: f32| card.min + vec2(x, y);
+                    painter.rect_filled(Rect::from_min_size(at(7.0, 8.0), vec2(34.0, 4.0)), CornerRadius::same(2), s.ink);
+                    painter.rect_filled(Rect::from_min_size(at(7.0, 17.0), vec2(48.0, 3.0)), CornerRadius::same(1), s.muted);
+                    painter.rect_filled(Rect::from_min_size(at(7.0, 29.0), vec2(26.0, 8.0)), CornerRadius::same(4), p.accent);
+                    let ring = if chosen {
+                        Stroke::new(2.0, theme::fg(ui, theme::accent()))
+                    } else if resp.hovered() {
+                        Stroke::new(1.0, ui.visuals().widgets.hovered.bg_stroke.color)
+                    } else {
+                        Stroke::new(1.0, s.line)
+                    };
+                    painter.rect_stroke(shot, r, ring, StrokeKind::Outside);
+                    let name = if chosen { theme::semibold(p.name) } else { RichText::new(p.name).color(theme::muted(ui)) };
+                    ui.label(name);
+                    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(p.about).clicked()
+                })
+                .inner;
+            if clicked && !chosen {
+                theme::set_palette(ui.ctx(), i);
+                storage::remember_palette(p.name);
+            }
+        }
+        ui.label(RichText::new("on this computer").small().color(theme::muted(ui)));
+    });
+}
+
 fn ui_scale_slider(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let id = egui::Id::unique("ui-scale-dragging");

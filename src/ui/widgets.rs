@@ -84,7 +84,7 @@ fn date_picker(ui: &mut Ui, date: &mut NaiveDate) -> egui::Response {
                         }
                         let resp = ui.add(egui::Button::new(text).selected(day == *date).frame_when_inactive(day == *date).min_size(day_size));
                         if day == today {
-                            let stroke = egui::Stroke::new(1.5, theme::fg(ui, theme::ACCENT));
+                            let stroke = egui::Stroke::new(1.5, theme::fg(ui, theme::accent()));
                             ui.painter().rect_stroke(resp.rect.shrink(1.0), 6.0, stroke, egui::StrokeKind::Inside);
                         }
                         let label = day.format("%a %d %b %Y").to_string();
@@ -538,7 +538,7 @@ pub fn meetings_editor(
                         ui.horizontal(|ui| {
                             ui.label(theme::semibold(title));
                             if let Some(r) = &m.repeat {
-                                theme::chip(ui, every_label(r.every_weeks), theme::ACCENT);
+                                theme::chip(ui, every_label(r.every_weeks), theme::accent());
                             } else if m.held {
                                 theme::chip(ui, "held", theme::GREEN);
                             }
@@ -898,7 +898,7 @@ fn week_notes_dialog(
     let resp = egui::Modal::new(egui::Id::unique("week-notes")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
         ui.set_width(560.0);
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::NOTE_PENCIL, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::NOTE_PENCIL, theme::accent(), 40.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(theme::serif("Meeting notes", 22.0));

@@ -28,7 +28,7 @@ pub fn card(ui: &mut Ui, s: &mut Student, settings: &Settings, shown: &mut Shown
     let advisee = s.advisee.is_some();
     theme::card_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        egui::CollapsingHeader::new(theme::semibold(title).size(15.0).color(theme::fg(ui, theme::ACCENT)))
+        egui::CollapsingHeader::new(theme::semibold(title).size(15.0).color(theme::fg(ui, theme::accent())))
             .id_salt(("modules-card", s.id))
             .default_open(false)
             .show(ui, |ui| {
@@ -78,7 +78,7 @@ fn semester(ui: &mut Ui, title: &str, m: &mut SemesterModules, ask_discussed: bo
         how_many(ui, &mut m.failed);
         if let Some(who) = settings.escalation(m.failed.len()) {
             let color = match who {
-                Escalation::Advisor => theme::ACCENT,
+                Escalation::Advisor => theme::accent(),
                 Escalation::CourseDirector => theme::AMBER,
                 Escalation::HeadOfSchool => theme::RED,
             };

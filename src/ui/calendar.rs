@@ -332,7 +332,7 @@ pub fn show(
     });
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        theme::toggle_pill(ui, &mut st.meetings, icons::USERS, "Meetings", theme::ACCENT);
+        theme::toggle_pill(ui, &mut st.meetings, icons::USERS, "Meetings", theme::accent());
         theme::toggle_pill(ui, &mut st.visits, icons::BUILDINGS, "Visits", theme::AMBER);
         theme::toggle_pill(ui, &mut st.deadlines, icons::PUSH_PIN, "Deadlines", theme::RED);
         theme::toggle_pill(ui, &mut st.reminders, icons::BELL, "Reminders", theme::GREY);
@@ -487,7 +487,7 @@ fn postpone_dialog(ui: &mut Ui, db: &Database, st: &mut CalendarState, action: &
     let resp = egui::Modal::new(egui::Id::unique("postpone-meeting")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
         ui.set_width(440.0);
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::CALENDAR_BLANK, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::CALENDAR_BLANK, theme::accent(), 40.0);
             ui.label(theme::serif("Postpone meeting", 22.0));
         });
         ui.add_space(4.0);
@@ -541,7 +541,7 @@ fn edit_dialog(ui: &mut Ui, db: &Database, st: &mut CalendarState, action: &mut 
     let resp = egui::Modal::new(egui::Id::unique("edit-calendar-item")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
         ui.set_width(500.0);
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::PENCIL_SIMPLE, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::PENCIL_SIMPLE, theme::accent(), 40.0);
             ui.label(theme::serif("Edit", 22.0));
         });
         ui.add_space(4.0);
@@ -811,7 +811,7 @@ fn list(
                     ui.label(theme::semibold(heading).size(15.0));
                     ui.label(RichText::new(dates).color(theme::muted(ui)));
                     if this_week {
-                        theme::chip(ui, "this week", theme::ACCENT);
+                        theme::chip(ui, "this week", theme::accent());
                     }
                 });
                 ui.add_space(2.0);
@@ -1033,7 +1033,7 @@ fn month(
                     };
                     let resp = ui.add_sized(
                         [week_col, 22.0],
-                        egui::Label::new(theme::semibold(label).small().color(theme::fg(ui, theme::ACCENT))),
+                        egui::Label::new(theme::semibold(label).small().color(theme::fg(ui, theme::accent()))),
                     );
                     if !hover.is_empty() {
                         resp.on_hover_text(hover);
@@ -1071,7 +1071,7 @@ fn day_cell(
         ui.visuals().faint_bg_color
     };
     let stroke = if date == today {
-        egui::Stroke::new(1.5, theme::fg(ui, theme::ACCENT))
+        egui::Stroke::new(1.5, theme::fg(ui, theme::accent()))
     } else {
         ui.visuals().widgets.noninteractive.bg_stroke
     };
@@ -1090,7 +1090,7 @@ fn day_cell(
                 let number = theme::semibold(date.day().to_string());
                 if date == today {
                     let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                    ui.painter().circle_filled(rect.center(), 11.0, theme::ACCENT);
+                    ui.painter().circle_filled(rect.center(), 11.0, theme::accent());
                     ui.painter().text(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
@@ -1120,7 +1120,7 @@ fn day_cell(
         ui.painter().rect_stroke(
             cell.rect,
             egui::CornerRadius::same(10),
-            egui::Stroke::new(2.0, theme::fg(ui, theme::ACCENT)),
+            egui::Stroke::new(2.0, theme::fg(ui, theme::accent())),
             egui::StrokeKind::Inside,
         );
     }
@@ -1317,7 +1317,7 @@ fn import_dialog(ui: &mut Ui, db: &Database, st: &mut CalendarState, action: &mu
     let resp = egui::Modal::new(egui::Id::unique("import-calendar")).frame(theme::modal_frame(ui)).show(ui.ctx(), |ui| {
         ui.set_width((screen.width() - 120.0).clamp(560.0, 940.0));
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::DOWNLOAD_SIMPLE, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::DOWNLOAD_SIMPLE, theme::accent(), 40.0);
             ui.vertical(|ui| {
                 ui.label(theme::serif("Import calendar", 22.0));
                 ui.label(RichText::new(&dlg.file).small().color(theme::muted(ui)));

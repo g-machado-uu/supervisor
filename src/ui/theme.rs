@@ -1,5 +1,6 @@
-//! Look & feel: the cream / powder blue / peach / taupe / rosewood palette,
-//! bundled fonts and icons, and small painted components shared by screens.
+//! Look & feel: the colours of kinds and states, the surfaces of the chosen
+//! palette (see `palette`), bundled fonts and icons, and small painted
+//! components shared by screens.
 
 use std::sync::Arc;
 
@@ -11,36 +12,25 @@ use egui::{
 
 use crate::model::EventKind;
 use crate::ui::icons;
+use crate::ui::palette::{self, Surfaces};
 
-// Status and accent colours, tuned for text on cream. In dark mode they are
-// lightened where they're drawn (see `fg`).
-/// Deep powder blue: primary actions, project meetings, links.
-pub const ACCENT: Color32 = Color32::from_rgb(0x52, 0x78, 0x9b);
-/// Muted sage: done, held, submitted.
+// Colours of kinds and states, the same in every palette. Text in them is
+// made readable where it's drawn (see `fg`).
+/// Muted sage: done, held, submitted; advisees.
 pub const GREEN: Color32 = Color32::from_rgb(0x5f, 0x86, 0x64);
 /// Soft peach, deepened: waiting on something; placement visits.
 pub const AMBER: Color32 = Color32::from_rgb(0xbf, 0x76, 0x45);
 /// Deep rosewood: overdue, no reply, destructive.
 pub const RED: Color32 = Color32::from_rgb(0x9c, 0x4a, 0x52);
-/// Taupe: secondary text and neutral states; reminders.
+/// Taupe: neutral states; reminders.
 pub const GREY: Color32 = Color32::from_rgb(0x8c, 0x7e, 0x71);
 /// Dusky mauve, between rosewood and taupe: PhD students.
 pub const PLUM: Color32 = Color32::from_rgb(0x7d, 0x5f, 0x84);
 
-// Palette 4 surfaces.
-const CREAM: Color32 = Color32::from_rgb(0xf6, 0xf1, 0xe9);
-const IVORY: Color32 = Color32::from_rgb(0xff, 0xfc, 0xf7);
-const POWDER: Color32 = Color32::from_rgb(0xcc, 0xdb, 0xe8);
-const SAND: Color32 = Color32::from_rgb(0xef, 0xe8, 0xdd);
-const LINE: Color32 = Color32::from_rgb(0xe6, 0xdd, 0xd0);
-const INK: Color32 = Color32::from_rgb(0x3d, 0x37, 0x32);
-
-const DARK_BG: Color32 = Color32::from_rgb(0x1d, 0x1b, 0x19);
-const DARK_CARD: Color32 = Color32::from_rgb(0x28, 0x25, 0x22);
-const DARK_SIDEBAR: Color32 = Color32::from_rgb(0x25, 0x2e, 0x37);
-const DARK_RAISED: Color32 = Color32::from_rgb(0x34, 0x30, 0x2c);
-const DARK_LINE: Color32 = Color32::from_rgb(0x3d, 0x38, 0x33);
-const DARK_INK: Color32 = Color32::from_rgb(0xec, 0xe5, 0xdb);
+/// The palette's accent: primary actions, project meetings, links.
+pub fn accent() -> Color32 {
+    palette::current().accent
+}
 
 const SEMIBOLD: &str = "semibold";
 const SERIF: &str = "serif";
@@ -113,66 +103,55 @@ pub fn install(ctx: &egui::Context) {
     }
 }
 
+/// Use the palette numbered `index` in `palette::PALETTES`.
+pub fn set_palette(ctx: &egui::Context, index: usize) {
+    palette::set(index);
+    for theme in [Theme::Light, Theme::Dark] {
+        ctx.set_visuals_of(theme, visuals(theme == Theme::Dark));
+    }
+}
+
 fn visuals(dark: bool) -> Visuals {
     let mut v = if dark { Visuals::dark() } else { Visuals::light() };
-    let (bg, card, raised, line, ink) = if dark {
-        (DARK_BG, DARK_CARD, DARK_RAISED, DARK_LINE, DARK_INK)
-    } else {
-        (CREAM, IVORY, SAND, LINE, INK)
-    };
-    let hover = if dark {
-        Color32::from_rgb(0x40, 0x3b, 0x36)
-    } else {
-        Color32::from_rgb(0xe8, 0xdf, 0xd2)
-    };
+    let s: &Surfaces = palette::surfaces(dark);
+    let accent = accent();
     let radius = CornerRadius::same(8);
-    v.panel_fill = bg;
-    v.window_fill = card;
-    v.faint_bg_color = if dark {
-        Color32::from_rgb(0x2d, 0x2a, 0x26)
-    } else {
-        Color32::from_rgb(0xfa, 0xf6, 0xf0)
-    };
-    v.extreme_bg_color = if dark { DARK_BG } else { Color32::from_rgb(0xfb, 0xf8, 0xf3) };
-    v.text_edit_bg_color = Some(if dark {
-        Color32::from_rgb(0x21, 0x1f, 0x1c)
-    } else {
-        Color32::from_rgb(0xfb, 0xf8, 0xf3)
-    });
-    v.code_bg_color = raised;
-    v.window_stroke = Stroke::new(1.0, line);
+    v.panel_fill = s.canvas;
+    v.window_fill = s.card;
+    v.faint_bg_color = s.faint;
+    v.extreme_bg_color = if dark { s.canvas } else { s.input };
+    v.text_edit_bg_color = Some(s.input);
+    v.code_bg_color = s.raised;
+    v.window_stroke = Stroke::new(1.0, s.line);
     v.window_corner_radius = CornerRadius::same(16);
     v.menu_corner_radius = CornerRadius::same(10);
     let shadow = Color32::from_black_alpha(if dark { 90 } else { 22 });
     v.window_shadow = Shadow { offset: [0, 8], blur: 28, spread: 0, color: shadow };
     v.popup_shadow = Shadow { offset: [0, 4], blur: 14, spread: 0, color: shadow };
-    v.warn_fg_color = fg_for(dark, AMBER);
-    v.error_fg_color = fg_for(dark, RED);
-    v.hyperlink_color = fg_for(dark, ACCENT);
-    v.selection.bg_fill = if dark {
-        Color32::from_rgb(0x3a, 0x4d, 0x5f)
-    } else {
-        POWDER
-    };
-    v.selection.stroke = Stroke::new(1.0, fg_for(dark, ACCENT));
+    v.warn_fg_color = palette::readable(AMBER, s.card, dark);
+    v.error_fg_color = palette::readable(RED, s.card, dark);
+    v.hyperlink_color = palette::readable(accent, s.card, dark);
+    v.selection.bg_fill = s.selection;
+    // Also the colour of selected text, so it is made readable on the selection.
+    v.selection.stroke = Stroke::new(1.0, palette::readable(accent, s.selection, dark));
     v.striped = false;
     v.collapsing_header_frame = false;
 
     let w = &mut v.widgets;
-    w.noninteractive.bg_fill = card;
-    w.noninteractive.weak_bg_fill = card;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, line);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, ink);
+    w.noninteractive.bg_fill = s.card;
+    w.noninteractive.weak_bg_fill = s.card;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, s.line);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, s.ink);
     for (state, fill, stroke) in [
-        (&mut w.inactive, raised, line),
-        (&mut w.hovered, hover, if dark { DARK_LINE } else { Color32::from_rgb(0xd3, 0xc6, 0xb5) }),
-        (&mut w.active, hover, fg_for(dark, ACCENT)),
-        (&mut w.open, hover, line),
+        (&mut w.inactive, s.raised, s.line),
+        (&mut w.hovered, s.hover, s.hover_line),
+        (&mut w.active, s.hover, palette::readable(accent, s.hover, dark)),
+        (&mut w.open, s.hover, s.line),
     ] {
         state.bg_fill = fill;
         state.weak_bg_fill = fill;
         state.bg_stroke = Stroke::new(1.0, stroke);
-        state.fg_stroke = Stroke::new(1.0, ink);
+        state.fg_stroke = Stroke::new(1.0, s.ink);
         state.corner_radius = radius;
         state.expansion = 0.0;
     }
@@ -180,17 +159,18 @@ fn visuals(dark: bool) -> Visuals {
     v
 }
 
-fn fg_for(dark: bool, c: Color32) -> Color32 {
-    if dark {
-        c.lerp_to_gamma(Color32::WHITE, 0.38)
-    } else {
-        c
-    }
+/// A colour of a kind or state as text or an icon: readable on its own
+/// wash (`soft`), and so on the cards and canvas too.
+pub fn fg(ui: &Ui, c: Color32) -> Color32 {
+    let dark = ui.visuals().dark_mode;
+    // `soft` is translucent in dark mode: this is it laid on a card.
+    let wash = ui.visuals().window_fill.lerp_to_gamma(c, if dark { 0.28 } else { 0.16 });
+    palette::readable(c, wash, dark)
 }
 
-/// A palette colour made readable as text on the current theme.
-pub fn fg(ui: &Ui, c: Color32) -> Color32 {
-    fg_for(ui.visuals().dark_mode, c)
+/// A colour as text on a background of its own, such as a coloured strip.
+pub fn fg_on(ui: &Ui, c: Color32, bg: Color32) -> Color32 {
+    palette::readable(c, bg, ui.visuals().dark_mode)
 }
 
 /// A soft wash of `c`, for chip and badge backgrounds.
@@ -200,6 +180,16 @@ pub fn soft(ui: &Ui, c: Color32) -> Color32 {
     } else {
         ui.visuals().window_fill.lerp_to_gamma(c, 0.16)
     }
+}
+
+/// The chosen palette's surfaces for the current light or dark mode.
+pub fn surfaces(ui: &Ui) -> &'static Surfaces {
+    palette::surfaces(ui.visuals().dark_mode)
+}
+
+/// Main text colour.
+pub fn ink(ui: &Ui) -> Color32 {
+    surfaces(ui).ink
 }
 
 /// Fades the bottom of a scrolled list into `fill` with a small chevron, so a
@@ -222,21 +212,28 @@ pub fn more_below(ui: &Ui, rect: Rect, fill: Color32) {
         Align2::CENTER_CENTER,
         icons::CARET_DOWN,
         FontId::proportional(13.0),
-        muted(ui),
+        fg_on(ui, muted(ui), fill),
     );
 }
 
 pub fn sidebar_fill(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode { DARK_SIDEBAR } else { POWDER }
+    surfaces(ui).sidebar
+}
+
+/// Whether the sidebar is the colour of the page, so a line must part them.
+pub fn sidebar_is_canvas(ui: &Ui) -> bool {
+    let s = surfaces(ui);
+    s.sidebar == s.canvas
 }
 
 /// Secondary text colour.
 pub fn muted(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode {
-        Color32::from_rgb(0xa8, 0x9c, 0x90)
-    } else {
-        GREY
-    }
+    surfaces(ui).muted
+}
+
+/// Section headings in the sidebar.
+pub fn sidebar_muted(ui: &Ui) -> Color32 {
+    surfaces(ui).sidebar_muted
 }
 
 pub fn semibold(text: impl Into<String>) -> RichText {
@@ -254,7 +251,7 @@ pub fn semibold_font(size: f32) -> FontId {
 /// Icon and colour for each kind of calendar item.
 pub fn kind_style(kind: EventKind) -> (&'static str, Color32) {
     match kind {
-        EventKind::FypMeeting => (icons::USERS, ACCENT),
+        EventKind::FypMeeting => (icons::USERS, accent()),
         EventKind::Visit => (icons::BUILDINGS, AMBER),
         EventKind::AdviseeMeeting => (icons::CHAT_CIRCLE_TEXT, GREEN),
         EventKind::PhdMeeting => (icons::GRADUATION_CAP, PLUM),
@@ -414,7 +411,7 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(
 /// The filled powder-blue button used for each screen's main action.
 pub fn primary_button(text: impl Into<String>) -> egui::Button<'static> {
     egui::Button::new(semibold(text).color(Color32::WHITE))
-        .fill(ACCENT)
+        .fill(accent())
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(10))
         .min_size(egui::vec2(0.0, 34.0))
@@ -475,7 +472,7 @@ pub fn avatar(ui: &mut Ui, name: &str, size: f32) -> Response {
         Align2::CENTER_CENTER,
         if text.is_empty() { icons::STUDENT.to_string() } else { text },
         semibold_font(size * 0.38),
-        if ui.visuals().dark_mode { DARK_INK } else { INK },
+        ink(ui),
     );
     resp
 }
@@ -486,7 +483,7 @@ pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, sele
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::click());
     resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, label));
     let dark = ui.visuals().dark_mode;
-    let ink = if dark { DARK_INK } else { INK };
+    let ink = ink(ui);
     let fill = if selected {
         Some(ui.visuals().window_fill)
     } else if resp.hovered() {
@@ -508,7 +505,7 @@ pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, sele
         }
         painter.rect_filled(rect, CornerRadius::same(10), fill);
     }
-    let icon_color = if selected { fg_for(dark, ACCENT) } else { ink.gamma_multiply(0.8) };
+    let icon_color = if selected { fg(ui, accent()) } else { ink.gamma_multiply(0.8) };
     painter.text(
         Pos2::new(rect.left() + 14.0, rect.center().y),
         Align2::LEFT_CENTER,
@@ -533,7 +530,7 @@ pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, sele
             egui::vec2(w, 20.0),
         );
         let pill_fill = if selected {
-            soft(ui, ACCENT)
+            soft(ui, accent())
         } else if dark {
             Color32::from_white_alpha(14)
         } else {
@@ -571,7 +568,7 @@ pub fn segmented<T: PartialEq + Clone>(ui: &mut Ui, value: &mut T, options: &[(T
                     let resp = ui.scope(|ui| {
                         // Keep the raised segment card-coloured rather than selection blue
                         // (the selection stroke also colours the selected text).
-                        let raised = if dark { DARK_RAISED } else { ui.visuals().window_fill };
+                        let raised = if dark { palette::surfaces(true).raised } else { ui.visuals().window_fill };
                         let ink = ui.visuals().text_color();
                         ui.visuals_mut().selection.bg_fill = raised;
                         ui.visuals_mut().selection.stroke = Stroke::new(1.0, ink);

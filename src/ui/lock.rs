@@ -212,7 +212,7 @@ impl LockScreen {
                         (icons::LOCK_SIMPLE, "Encrypted", "Password protected, with an optional key file"),
                     ] {
                         ui.horizontal(|ui| {
-                            theme::icon_badge(ui, icon, theme::ACCENT, 38.0);
+                            theme::icon_badge(ui, icon, theme::accent(), 38.0);
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 1.0;
                                 ui.label(theme::semibold(title));
@@ -240,7 +240,7 @@ impl LockScreen {
                                 self.missing_file(ui, busy);
                                 return;
                             }
-                            theme::icon_badge(ui, icons::LOCK_SIMPLE, theme::ACCENT, 48.0);
+                            theme::icon_badge(ui, icons::LOCK_SIMPLE, theme::accent(), 48.0);
                             ui.add_space(4.0);
                             if first_run {
                                 ui.label(theme::serif("Create a password", 24.0));
@@ -414,7 +414,7 @@ impl LockScreen {
 fn brand(ui: &mut egui::Ui, align: Align) {
     ui.with_layout(Layout::top_down(align), |ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(56.0, 56.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, egui::CornerRadius::same(16), theme::ACCENT);
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(16), theme::accent());
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,

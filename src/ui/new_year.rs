@@ -32,7 +32,7 @@ pub fn show(ui: &mut Ui, dialog: &mut NewYearDialog, db: &Database) -> NewYearAc
     let resp = egui::Modal::new(Id::unique("new-year")).frame(theme::modal_frame(ui)).show(&ctx, |ui| {
         ui.set_width(600.0);
         ui.horizontal(|ui| {
-            theme::icon_badge(ui, icons::GRADUATION_CAP, theme::ACCENT, 40.0);
+            theme::icon_badge(ui, icons::GRADUATION_CAP, theme::accent(), 40.0);
             ui.label(theme::serif("Start a new academic year", 22.0));
         });
         ui.add_space(6.0);
