@@ -216,6 +216,22 @@ pub fn more_below(ui: &Ui, rect: Rect, fill: Color32) {
     );
 }
 
+/// Fades the top of a list scrolled down into `fill`, so its first row
+/// isn't cut off hard.
+pub fn more_above(ui: &Ui, rect: Rect, fill: Color32) {
+    const H: f32 = 18.0;
+    let fade = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + H));
+    let mut mesh = egui::Mesh::default();
+    let clear = fill.gamma_multiply(0.0);
+    mesh.colored_vertex(fade.left_top(), fill);
+    mesh.colored_vertex(fade.right_top(), fill);
+    mesh.colored_vertex(fade.left_bottom(), clear);
+    mesh.colored_vertex(fade.right_bottom(), clear);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 3, 2);
+    ui.painter_at(rect).add(mesh);
+}
+
 pub fn sidebar_fill(ui: &Ui) -> Color32 {
     surfaces(ui).sidebar
 }
@@ -477,10 +493,35 @@ pub fn avatar(ui: &mut Ui, name: &str, size: f32) -> Response {
     resp
 }
 
+/// A heading of the sidebar's lists; a click folds the section away or
+/// opens it again. The caret shows on hover, and while folded.
+pub fn nav_section(ui: &mut Ui, name: &str, folded: bool, height: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click());
+    let text = name.to_uppercase();
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, !folded, &text));
+    let color = if resp.hovered() { ink(ui) } else { sidebar_muted(ui) };
+    let galley = egui::WidgetText::from(semibold(text).size(10.5).extra_letter_spacing(1.0).color(color)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        TextStyle::Body,
+    );
+    let pos = Pos2::new(rect.left() + 14.0, rect.bottom() - galley.size().y - 3.0);
+    let caret_x = pos.x + galley.size().x + 5.0;
+    let caret_y = pos.y + galley.size().y / 2.0;
+    ui.painter().galley(pos, galley, color);
+    if folded || resp.hovered() {
+        let caret = if folded { icons::CARET_RIGHT } else { icons::CARET_DOWN };
+        ui.painter().text(Pos2::new(caret_x, caret_y), Align2::LEFT_CENTER, caret, FontId::proportional(10.0), color);
+    }
+    let hover = if folded { "Show this section" } else { "Fold this section away" };
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hover)
+}
+
 /// A sidebar entry: icon, label and an optional count, with the selected one
 /// raised as a card-coloured pill.
-pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, selected: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::click());
+pub fn nav_item(ui: &mut Ui, icon: &str, label: &str, count: Option<usize>, selected: bool, height: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click());
     resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, label));
     let dark = ui.visuals().dark_mode;
     let ink = ink(ui);

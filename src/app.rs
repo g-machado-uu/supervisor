@@ -987,6 +987,8 @@ impl Session {
     }
 
     fn sidebar(&mut self, ui: &mut Ui, lock: &mut bool, save_now: &mut bool) {
+        // Kept below the lists for Settings, Lock and the save status.
+        const BOTTOM: f32 = 96.0;
         let frame = egui::Frame::new()
             .fill(theme::sidebar_fill(ui))
             .inner_margin(egui::Margin { left: 14, right: 14, top: 18, bottom: 14 });
@@ -1017,25 +1019,65 @@ impl Session {
                         });
                     });
                 });
-                ui.add_space(18.0);
+                // The lists, in sections that fold away. A folded section still
+                // shows the list that is open.
+                let lists = self.db.settings.programme_lists();
+                let entry = |cat: Category, icon: &'static str, label: String| {
+                    let count = cat.count(&self.db);
+                    (View::List(cat), icon, label, count)
+                };
+                let sections: Vec<(&str, Vec<(View, &str, String, usize)>)> = vec![
+                    (
+                        "Project students",
+                        lists.into_iter().map(|l| entry(Category::Projects(l.clone()), icons::BOOK_OPEN_TEXT, l)).collect(),
+                    ),
+                    (
+                        "Research",
+                        ResearchGroup::ALL
+                            .into_iter()
+                            .map(|g| entry(Category::Research(g), icons::GRADUATION_CAP, g.label().to_string()))
+                            .collect(),
+                    ),
+                    (
+                        "Other",
+                        vec![
+                            entry(Category::Placement, icons::BUILDINGS, "Placement".into()),
+                            entry(Category::Advisee, icons::CHAT_CIRCLE_TEXT, "Studies Advisees".into()),
+                        ],
+                    ),
+                    (
+                        "Marking",
+                        MarkingKind::ALL.into_iter().map(|k| entry(Category::Marking(k), icons::EXAM, k.label().to_string())).collect(),
+                    ),
+                ];
+                let folded = |name: &str| self.db.settings.folded_sections.iter().any(|f| f == name);
+                let shown = |name: &str, items: &[(View, &str, String, usize)]| {
+                    if folded(name) { items.iter().filter(|e| e.0 == self.view).count() } else { items.len() }
+                };
+                // Rows are tighter when the window is too short for them all.
+                let height = |row: f32, heading: f32| {
+                    let rows = 3 + sections.iter().map(|(name, items)| shown(name, items)).sum::<usize>();
+                    rows as f32 * (row + 3.0) + sections.len() as f32 * (heading + 3.0) + 18.0 + 10.0
+                };
+                let compact = height(32.0, 30.0) > ui.available_height() - BOTTOM;
+                let (row, heading) = if compact { (28.0, 25.0) } else { (32.0, 30.0) };
+                ui.add_space(if compact { 10.0 } else { 18.0 });
 
                 ui.spacing_mut().item_spacing.y = 3.0;
-                let section = |ui: &mut Ui, text: &str| {
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(14.0);
-                        ui.label(
-                            theme::semibold(text)
-                                .size(10.5)
-                                .extra_letter_spacing(1.0)
-                                .color(theme::sidebar_muted(ui)),
-                        );
-                    });
-                    ui.add_space(2.0);
-                };
-                let lists = self.db.settings.programme_lists();
+                // A view opened from elsewhere (a dashboard tile, say) is
+                // scrolled into sight in the lists.
+                let seen_id = ui.scope_id().with("seen-view");
+                let moved = ui.data(|d| d.get_temp::<View>(seen_id)).is_none_or(|v| v != self.view);
+                ui.data_mut(|d| d.insert_temp(seen_id, self.view.clone()));
+                let current = self.view.clone();
                 let mut nav = |ui: &mut Ui, view: View, icon: &str, label: &str, count: Option<usize>| {
-                    if theme::nav_item(ui, icon, label, count, self.view == view).clicked() {
+                    let here = self.view == view;
+                    let resp = theme::nav_item(ui, icon, label, count, here, row);
+                    if here && moved {
+                        // Clear of the fade at the bottom of the lists.
+                        ui.scroll_to_rect(resp.rect.expand2(egui::vec2(0.0, 28.0)), None);
+                    }
+                    if resp.clicked() {
                         self.view = view;
                     }
                 };
@@ -1043,39 +1085,40 @@ impl Session {
                 nav(ui, View::Calendar, icons::CALENDAR_DOTS, "Calendar", None);
                 // The lists scroll when the window is too short for them, so the
                 // buttons at the bottom always show.
-                let lists_height = (ui.available_height() - 96.0).max(120.0);
+                let lists_height = (ui.available_height() - BOTTOM).max(120.0);
+                let mut fold = None;
                 let scroll = egui::ScrollArea::vertical()
                     .max_height(lists_height)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        section(ui, "PROJECT STUDENTS");
-                        for list in lists {
-                            let cat = Category::Projects(list.clone());
-                            let count = cat.count(&self.db);
-                            nav(ui, View::List(cat), icons::BOOK_OPEN_TEXT, &list, Some(count));
-                        }
-                        section(ui, "RESEARCH");
-                        for group in ResearchGroup::ALL {
-                            let cat = Category::Research(group);
-                            let count = cat.count(&self.db);
-                            nav(ui, View::List(cat), icons::GRADUATION_CAP, group.label(), Some(count));
-                        }
-                        section(ui, "OTHER");
-                        nav(ui, View::List(Category::Placement), icons::BUILDINGS, "Placement", Some(Category::Placement.count(&self.db)));
-                        nav(ui, View::List(Category::Advisee), icons::CHAT_CIRCLE_TEXT, "Studies Advisees", Some(Category::Advisee.count(&self.db)));
-                        section(ui, "MARKING");
-                        for kind in MarkingKind::ALL {
-                            let cat = Category::Marking(kind);
-                            let count = cat.count(&self.db);
-                            nav(ui, View::List(cat), icons::EXAM, kind.label(), Some(count));
+                        for (name, items) in sections {
+                            let is_folded = folded(name);
+                            if theme::nav_section(ui, name, is_folded, heading).clicked() {
+                                fold = Some(name);
+                            }
+                            for (view, icon, label, count) in items {
+                                if !is_folded || view == current {
+                                    nav(ui, view, icon, &label, Some(count));
+                                }
+                            }
                         }
                         ui.add_space(10.0);
                         nav(ui, View::List(Category::All), icons::USERS_THREE, "All Students", Some(Category::All.count(&self.db)));
                     });
+                if let Some(name) = fold {
+                    let f = &mut self.db.settings.folded_sections;
+                    match f.iter().position(|n| n == name) {
+                        Some(i) => _ = f.remove(i),
+                        None => f.push(name.to_string()),
+                    }
+                }
                 // Lists cut off by a short window: say there are more below.
                 let hidden = scroll.content_size.y - scroll.inner_rect.height() - scroll.state.clamped_offset().y;
                 if hidden > 4.0 {
                     theme::more_below(ui, scroll.inner_rect, theme::sidebar_fill(ui));
+                }
+                if scroll.state.clamped_offset().y > 4.0 {
+                    theme::more_above(ui, scroll.inner_rect, theme::sidebar_fill(ui));
                 }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -5961,5 +6004,50 @@ mod ui_tests {
         assert!(h.get_by_label("ABOUT").rect().bottom() <= 900.0);
         assert_eq!(h.get(link("About")).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
         shot(&mut h, "settings_contents_about");
+    }
+
+    /// On a short window the sidebar's rows are tighter, its sections fold
+    /// away (a folded one still shows the list that is open), and a list
+    /// opened from the dashboard is scrolled into sight.
+    #[test]
+    fn sidebar_fits_a_short_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        let today = crate::ui::widgets::today();
+        {
+            let s = session(&mut h);
+            s.db.settings.sem1_start = Some(today - Days::days(30));
+            s.db.students.extend(demo_students(today));
+            s.db_print = storage::fingerprint(&s.db);
+        }
+        h.set_size(egui::vec2(1280.0, 720.0));
+        h.event(egui::Event::PointerGone);
+        h.run_steps(3);
+        let row = h.get(By::new().label("PhD").role(AkRole::Button)).rect();
+        assert!(row.height() < 30.0, "tighter rows: {row:?}");
+        shot(&mut h, "sidebar_short");
+        // Opened from elsewhere, the last list is scrolled into sight.
+        session(&mut h).view = View::List(Category::All);
+        h.run_steps(4);
+        let all = h.get(By::new().label("All Students").role(AkRole::Button)).rect();
+        let lock = h.get_by_label_contains("Lock").rect();
+        assert!(all.bottom() < lock.top() - 40.0, "All Students is in sight: {all:?}");
+        shot(&mut h, "sidebar_scrolled");
+        // Research folds away, but the open list stays.
+        session(&mut h).view = View::List(Category::Research(ResearchGroup::Phd));
+        h.run_steps(3);
+        h.get(By::new().label("RESEARCH").role(AkRole::Button)).click();
+        h.run_steps(3);
+        assert_eq!(session(&mut h).db.settings.folded_sections, ["Research"]);
+        assert!(h.query(By::new().label("PhD").role(AkRole::Button)).is_some());
+        assert!(h.query(By::new().label("MSc").role(AkRole::Button)).is_none());
+        session(&mut h).view = View::Dashboard;
+        h.run_steps(3);
+        assert!(h.query(By::new().label("PhD").role(AkRole::Button)).is_none());
+        shot(&mut h, "sidebar_folded");
+        h.get(By::new().label("RESEARCH").role(AkRole::Button)).click();
+        h.run_steps(3);
+        assert!(session(&mut h).db.settings.folded_sections.is_empty());
+        assert!(h.query(By::new().label("MSc").role(AkRole::Button)).is_some());
     }
 }

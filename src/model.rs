@@ -519,6 +519,8 @@ pub struct Settings {
     /// for a data file in a synced folder whose sync service trips over
     /// frequent saves.
     pub manual_save: bool,
+    /// Sections of the sidebar folded away ("Research", say).
+    pub folded_sections: Vec<String>,
 }
 
 impl Default for Settings {
@@ -552,6 +554,7 @@ impl Default for Settings {
             msc_mark_by: None,
             placement_report_mark_by: None,
             manual_save: false,
+            folded_sections: Vec::new(),
         }
     }
 }
