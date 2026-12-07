@@ -70,7 +70,7 @@ pub fn show(ui: &mut Ui, db: &Database, events: &[Event], attention: &[Attention
             action = DashAction::Privacy;
         }
         if ui
-            .add(theme::primary_button(format!("{}  Export calendar", icons::EXPORT)))
+            .add(egui::Button::new(format!("{}  Export calendar", icons::EXPORT)).min_size(egui::vec2(0.0, 34.0)))
             .on_hover_text("Meetings, visits and deadlines as an .ics file. Note: the exported file is not encrypted.")
             .clicked()
         {
@@ -81,8 +81,9 @@ pub fn show(ui: &mut Ui, db: &Database, events: &[Event], attention: &[Attention
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         // Keep the cards clear of the scroll bar.
         ui.set_max_width(ui.available_width() - 12.0);
-        tiles(ui, db, events, today, &mut action);
-        ui.add_space(GAP);
+        if tiles(ui, db, events, today, &mut action) {
+            ui.add_space(GAP);
+        }
 
         let width = ui.available_width();
         let side = if width > 900.0 { (width * 0.36).clamp(300.0, 380.0) } else { 0.0 };
@@ -93,8 +94,9 @@ pub fn show(ui: &mut Ui, db: &Database, events: &[Event], attention: &[Attention
                 ui.set_width(main);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = GAP;
-                    upcoming(ui, db, events, today, private, &mut action);
+                    // What needs doing leads; what is coming follows.
                     needs_attention(ui, attention, private, today, &mut action);
+                    upcoming(ui, db, events, today, private, &mut action);
                     if side == 0.0 {
                         side_column(ui, db, events, today, &mut action);
                     }
@@ -121,8 +123,10 @@ fn side_column(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, a
     coursework(ui, db, today);
 }
 
-/// One tile per list, as many per row as fit, stretched to fill the row.
-fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action: &mut DashAction) {
+/// One slim tile per list, as many per row as fit, stretched to fill the
+/// row: the counts are a way into the lists, not the headline.
+/// Returns whether there was room to show them.
+fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action: &mut DashAction) -> bool {
     let lists = db.settings.programme_lists().into_iter().map(Category::Projects);
     // PhD always; the other research lists once they have students.
     let research = ResearchGroup::ALL
@@ -134,7 +138,12 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
         .chain([Category::Placement, Category::Advisee])
         .collect();
     let width = ui.available_width();
-    let fit = ((width + GAP) / (190.0 + GAP)).floor().clamp(1.0, tiles.len() as f32) as usize;
+    let fit = ((width + GAP) / (150.0 + GAP)).floor().clamp(1.0, tiles.len() as f32) as usize;
+    // One to a row would push what needs doing out of sight, and the sidebar
+    // has the same counts.
+    if fit == 1 {
+        return false;
+    }
     // Balance the rows, e.g. 3 + 3 rather than 5 + 1.
     let per_row = tiles.len().div_ceil(tiles.len().div_ceil(fit));
     let tile_w = (width - GAP * (per_row - 1) as f32) / per_row as f32;
@@ -143,14 +152,15 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
         if r > 0 {
             ui.add_space(GAP);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             for cat in row {
                 let (icon, color, caption) = match cat {
-                    Category::Projects(list) => (icons::BOOK_OPEN_TEXT, theme::ACCENT, format!("{list} projects")),
-                    Category::Research(group) => (icons::GRADUATION_CAP, theme::PLUM, format!("{} students", group.label())),
+                    // Named as in the sidebar; the icon says what kind of list.
+                    Category::Projects(list) => (icons::BOOK_OPEN_TEXT, theme::ACCENT, list.clone()),
+                    Category::Research(group) => (icons::GRADUATION_CAP, theme::PLUM, group.label().to_string()),
                     Category::Placement => (icons::BUILDINGS, theme::AMBER, "Placements".into()),
-                    Category::Advisee => (icons::CHAT_CIRCLE_TEXT, theme::GREEN, "Studies advisees".into()),
+                    Category::Advisee => (icons::CHAT_CIRCLE_TEXT, theme::GREEN, "Advisees".into()),
                     Category::Marking(kind) => (icons::EXAM, theme::GREY, kind.label().into()),
                     Category::All => (icons::USERS_THREE, theme::GREY, "All students".into()),
                 };
@@ -173,25 +183,24 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
                     })
                     .count();
                 let note = match this_week {
-                    0 => "nothing in the next 7 days".to_string(),
-                    1 => "1 in the next 7 days".to_string(),
-                    n => format!("{n} in the next 7 days"),
+                    0 => "none in 7 days".to_string(),
+                    n => format!("{n} in 7 days"),
                 };
                 let resp = theme::card_frame(ui)
-                    .inner_margin(egui::Margin::symmetric(16, 14))
+                    .inner_margin(egui::Margin::symmetric(12, 10))
                     .show(ui, |ui| {
-                        ui.set_width(tile_w - 34.0);
-                        ui.vertical(|ui| {
-                            ui.horizontal(|ui| {
-                                theme::icon_badge(ui, icon, color, 40.0);
-                                ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.set_width(tile_w - 26.0);
+                        ui.horizontal(|ui| {
+                            theme::icon_badge(ui, icon, color, 32.0);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    ui.label(theme::semibold(cat.count(db).to_string()).size(17.0));
                                     ui.add(egui::Label::new(RichText::new(caption).color(theme::muted(ui))).truncate());
-                                    ui.label(theme::semibold(cat.count(db).to_string()).size(26.0));
                                 });
+                                ui.add(egui::Label::new(RichText::new(note).small().color(theme::muted(ui))).truncate());
                             });
-                            ui.add_space(2.0);
-                            ui.add(egui::Label::new(RichText::new(note).small().color(theme::muted(ui))).truncate());
                         });
                     })
                     .response
@@ -211,6 +220,7 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
             }
         });
     }
+    true
 }
 
 /// A rounded date block: weekday, day number and month, tinted by kind.
@@ -314,7 +324,11 @@ fn empty(ui: &mut Ui, icon: &str, text: &str) {
 }
 
 fn needs_attention(ui: &mut Ui, items: &[Attention], private: bool, today: NaiveDate, action: &mut DashAction) {
-    theme::card(ui, "Needs attention", |ui| {
+    let title = match items.len() {
+        0 => "Needs attention".to_string(),
+        n => format!("Needs attention · {n}"),
+    };
+    theme::card(ui, &title, |ui| {
         if items.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(8.0);
