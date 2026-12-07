@@ -1,6 +1,10 @@
 # Supervisor
 
-Supervisor is a desktop application for the administration of student supervision. It covers final-year projects, research students (PhD and MSc), placement visits and studies advisees. It runs on Linux, Windows and macOS, and it stores all records in a single encrypted file on the user's computer. The application was developed with the assistance of Claude Opus 5.5.
+Supervisor is a desktop application for the administration of student supervision. It covers final-year projects, research students (PhD and MSc), placement visits and studies advisees. It runs on Linux, Windows and macOS, and it stores all records in a single encrypted file on the user's computer.
+
+## AI Disclosure
+
+The application was developed with Claude Opus 5.5.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
