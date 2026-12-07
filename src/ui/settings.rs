@@ -368,7 +368,7 @@ pub fn show(
             if let Some(i) = remove_module {
                 settings.modules.remove(i);
             }
-            if ui.button("➕ Add module").clicked() {
+            if ui.button(format!("{} Add module", icons::PLUS)).clicked() {
                 settings.modules.push(Module::default());
             }
         });
@@ -984,7 +984,7 @@ fn module_editor(
                         }
                     });
                 });
-                if ui.small_button("🗑").on_hover_text("Remove coursework").clicked() {
+                if theme::trash_button(ui).on_hover_text("Remove coursework").clicked() {
                     remove_cw = Some(i);
                 }
                 ui.end_row();
@@ -1043,7 +1043,7 @@ fn module_editor(
         );
     }
     ui.horizontal(|ui| {
-        if ui.button("➕ Add coursework").clicked() {
+        if ui.button(format!("{} Add coursework", icons::PLUS)).clicked() {
             module.courseworks.push(CourseworkTemplate::default());
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1068,6 +1068,9 @@ fn courses_editor(ui: &mut Ui, programmes: &mut Vec<Programme>, in_use: &HashMap
             .color(theme::muted(ui)),
     );
     let mut remove = None;
+    // Course names are long ("SUST (MEC526 + MEC528, CIV521)"): the name
+    // takes what the card has to spare.
+    let name_width = (ui.available_width() - 380.0).clamp(220.0, 420.0);
     egui::Grid::new("courses-grid")
         .num_columns(5)
         .spacing([10.0, 6.0])
@@ -1078,17 +1081,17 @@ fn courses_editor(ui: &mut Ui, programmes: &mut Vec<Programme>, in_use: &HashMap
             ui.end_row();
             for (i, p) in programmes.iter_mut().enumerate() {
                 ui.push_id(&p.id, |ui| {
-                    ui.add_sized([220.0, 22.0], egui::TextEdit::singleline(&mut p.name));
+                    ui.add_sized([name_width, 22.0], egui::TextEdit::singleline(&mut p.name));
                 });
                 ui.push_id((&p.id, "short"), |ui| {
-                    ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut p.short));
+                    ui.add_sized([110.0, 22.0], egui::TextEdit::singleline(&mut p.short));
                 });
                 ui.push_id((&p.id, "list"), |ui| {
-                    ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut p.list));
+                    ui.add_sized([110.0, 22.0], egui::TextEdit::singleline(&mut p.list));
                 });
                 let used = in_use.get(&p.id).copied().unwrap_or(0);
                 ui.label(used.to_string());
-                let button = ui.add_enabled(used == 0, egui::Button::new("🗑").small());
+                let button = ui.add_enabled_ui(used == 0, theme::trash_button).inner;
                 if button
                     .on_hover_text("Remove course")
                     .on_disabled_hover_text("Students are on this course – move them first")
@@ -1102,7 +1105,7 @@ fn courses_editor(ui: &mut Ui, programmes: &mut Vec<Programme>, in_use: &HashMap
     if let Some(i) = remove {
         programmes.remove(i);
     }
-    if ui.button("➕ Add course").clicked() {
+    if ui.button(format!("{} Add course", icons::PLUS)).clicked() {
         programmes.push(Programme::default());
     }
 }

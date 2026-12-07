@@ -545,8 +545,7 @@ pub fn meetings_editor(
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    let clicked = ui
-                                        .small_button(icons::TRASH)
+                                    let clicked = theme::trash_button(ui)
                                         .on_hover_text("Remove meeting")
                                         .clicked();
                                     let id = egui::Id::unique(("remove-meeting", m.id));

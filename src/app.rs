@@ -4210,9 +4210,10 @@ mod ui_tests {
         let heading = |title: &str| format!("{} {title}", icons::CARET_DOWN);
         assert!(h.query_by_label("Standard assessments of this university").is_some());
         assert!(h.query_by_label(&heading("GRANT")).is_none());
-        // Their own university's number, in the list header and the details.
-        // (list headers are shown in capitals).
-        assert!(h.query_by_label("REGISTRATION #").is_some());
+        // Their own university's number, in the details; the list leaves
+        // the column out while no one in it has a number (list headers
+        // are shown in capitals).
+        assert!(h.query_by_label("REGISTRATION #").is_none());
         assert!(h.query_by_label("Registration #").is_some());
         assert!(h.query_by_label("B NUMBER").is_none() && h.query_by_label("B Number").is_none());
 
@@ -4272,7 +4273,9 @@ mod ui_tests {
         // Not external any more: back to the B number.
         {
             let s = session(&mut h);
-            s.db.student_mut(ana).unwrap().phd.as_mut().unwrap().external = false;
+            let student = s.db.student_mut(ana).unwrap();
+            student.phd.as_mut().unwrap().external = false;
+            student.b_number = "B00123123".into();
             s.view = View::List(Category::Research(ResearchGroup::Phd));
         }
         h.run_steps(3);

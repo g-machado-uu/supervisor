@@ -193,7 +193,11 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
                     .show(ui, |ui| {
                         ui.set_width(tile_w - 26.0);
                         ui.horizontal(|ui| {
-                            theme::icon_badge(ui, icon, color, 32.0);
+                            // A narrow tile keeps its words rather than its
+                            // picture, which only repeats them.
+                            if tile_w >= 175.0 {
+                                theme::icon_badge(ui, icon, color, 32.0);
+                            }
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 ui.horizontal(|ui| {

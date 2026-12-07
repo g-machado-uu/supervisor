@@ -301,16 +301,29 @@ fn table(
     private: bool,
     today: NaiveDate,
 ) {
-    ui.spacing_mut().item_spacing.x = 6.0;
+    // Room either side of the line between columns, which hug their text.
+    ui.spacing_mut().item_spacing.x = 14.0;
+    // A column nobody shown has anything in is left out: B numbers in a
+    // list of external students' second marking, say, or emails.
+    let no_number = rows.iter().all(|s| s.b_number.trim().is_empty());
+    let no_email = rows.iter().all(|s| s.email.trim().is_empty());
+    let shown = |h: &str| !(no_number && matches!(h, "B Number" | "Registration #") || no_email && h == "Email");
+    let headers: Vec<&str> = headers.iter().copied().filter(|h| shown(h)).collect();
+    // Each list keeps its own column widths. Text columns are as wide as
+    // what is in them (up to a point), so a course isn't cut short while
+    // the last column has room to spare.
     let mut table = TableBuilder::new(ui)
+        .id_salt(format!("student-list-{cat:?}"))
         .striped(false)
         .sense(Sense::click())
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .column(Column::exact(24.0))
-        .column(Column::initial(210.0).at_least(140.0).resizable(true).clip(true))
-        .column(Column::initial(110.0).resizable(true));
-    for _ in 2..headers.len() - 1 {
-        table = table.column(Column::initial(140.0).at_least(80.0).resizable(true).clip(true));
+        .column(Column::initial(210.0).at_least(140.0).resizable(true).clip(true));
+    for h in &headers[1..headers.len() - 1] {
+        table = table.column(match *h {
+            "B Number" | "Registration #" => Column::initial(110.0).resizable(true),
+            _ => Column::auto().at_least(90.0).at_most(300.0).resizable(true).clip(true),
+        });
     }
     table
         .column(Column::remainder().at_least(140.0))
@@ -334,7 +347,7 @@ fn table(
                     }
                 }
             });
-            for h in headers {
+            for h in &headers {
                 header.col(|ui| {
                     ui.label(
                         theme::semibold(h.to_uppercase())
@@ -386,10 +399,12 @@ fn table(
                             .on_hover_text("Archived");
                     }
                 });
-                row.col(|ui| {
-                    let number = if private { masked(&s.b_number) } else { s.shown_number(&db.settings) };
-                    ui.label(RichText::new(number).color(theme::muted(ui)));
-                });
+                if !no_number {
+                    row.col(|ui| {
+                        let number = if private { masked(&s.b_number) } else { s.shown_number(&db.settings) };
+                        ui.label(RichText::new(number).color(theme::muted(ui)));
+                    });
+                }
                 match cat {
                     Category::Projects(_) => {
                         let f = s.fyp.as_ref().expect("filtered");
@@ -490,9 +505,11 @@ fn table(
                         row.col(|ui| marking_chip(ui, m, &db.settings));
                     }
                     Category::All => {
-                        row.col(|ui| {
-                            ui.label(if private { "" } else { &s.email });
-                        });
+                        if !no_email {
+                            row.col(|ui| {
+                                ui.label(if private { "" } else { &s.email });
+                            });
+                        }
                         row.col(|ui| {
                             ui.label(&s.course);
                         });
