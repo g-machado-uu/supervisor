@@ -15,10 +15,13 @@ fn placement_module(ui: &mut Ui, p: &mut PlacementRecord, settings: &Settings) {
     let label = |m: &crate::model::Module| format!("{} – {}", m.code, m.name);
     match modules.as_slice() {
         [] => {
-            ui.label(
-                RichText::new("None set up – add it in Settings › Modules & coursework, ticking Placement")
-                    .italics()
-                    .color(theme::muted(ui)),
+            ui.add(
+                egui::Label::new(
+                    RichText::new("None set up – add it in Settings › Modules & coursework, ticking Placement")
+                        .italics()
+                        .color(theme::muted(ui)),
+                )
+                .wrap(),
             );
         }
         [only] => {

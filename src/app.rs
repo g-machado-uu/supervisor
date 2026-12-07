@@ -205,6 +205,25 @@ impl SupervisorApp {
     }
 }
 
+/// The width of the details panel: dragged by the user, and shown (wider
+/// while a student's form needs it).
+#[derive(Clone, Copy)]
+struct PanelFit {
+    user: f32,
+    shown: f32,
+    student: Option<uuid::Uuid>,
+    /// Frames running in which the form was wider than the panel.
+    overflowing: u32,
+    /// Part of the panel's id, changed to give it a new width.
+    generation: u32,
+}
+
+impl Default for PanelFit {
+    fn default() -> Self {
+        Self { user: 560.0, shown: 560.0, student: None, overflowing: 0, generation: 0 }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 enum View {
     Dashboard,
@@ -1219,18 +1238,68 @@ impl Session {
         let frame = egui::Frame::side_top_panel(ui.style())
             .fill(ui.visuals().window_fill)
             .inner_margin(egui::Margin { left: 20, right: 14, top: 20, bottom: 8 });
-        // Wide forms would otherwise stretch the panel until the list beside it
-        // is crushed; keep room for the list's name column and header.
+        // Dragged wider, the panel still leaves room for the list's name
+        // column and header.
         let max = (ui.available_width() - 320.0).max(420.0);
-        egui::Panel::right("detail")
+        // The panel is as wide as it was dragged to, or wider while the
+        // student shown has a form that needs it (some external students'
+        // deadlines do); the next student has the dragged width again.
+        // A new width is set by giving the panel a new id, whose default
+        // size it is.
+        let fit_id = ui.scope_id().with("detail-fit");
+        let mut fit: PanelFit = ui.data(|d| d.get_temp(fit_id)).unwrap_or_default();
+        if fit.student != Some(id) {
+            if fit.shown != fit.user {
+                fit.shown = fit.user;
+                fit.generation += 1;
+            }
+            fit.student = Some(id);
+            fit.overflowing = 0;
+        }
+        let mut needed = 0.0;
+        let panel = egui::Panel::right(("detail", fit.generation))
             .resizable(true)
-            .default_size(500.0)
+            .default_size(fit.shown)
             .min_size(420.0)
             .max_size(max)
             .frame(frame)
             .show(ui, |ui| {
-                action = student_form::show(ui, student, settings, dup, &mut shown);
+                // The form gets the panel's width and no more: a row too wide
+                // on the first frame, before it has been measured, would
+                // otherwise widen the panel for good and crush the list.
+                let rect = ui.available_rect_before_wrap();
+                // Its id doesn't change with the panel's, so what is open in
+                // it stays open when the panel is widened.
+                let mut form = ui.new_child(
+                    egui::UiBuilder::new()
+                        .scope_id(fit_id.with("form"))
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                action = student_form::show(&mut form, student, settings, dup, &mut shown);
+                needed = form.min_rect().width() - rect.width();
+                ui.advance_cursor_after_rect(rect);
             });
+        let width = panel.response.rect.width();
+        if (width - fit.shown).abs() > 0.5 && ui.input(|i| i.pointer.any_down()) {
+            // Dragged.
+            fit.user = width;
+            fit.shown = width;
+        }
+        // Too wide for a few frames running (not just while being measured):
+        // widen the panel for this student.
+        if needed > 0.5 && width < max {
+            fit.overflowing += 1;
+            if fit.overflowing >= 3 {
+                fit.shown = (width + needed).ceil().min(max);
+                fit.generation += 1;
+                fit.overflowing = 0;
+            }
+            ui.ctx().request_repaint();
+        } else {
+            fit.overflowing = 0;
+        }
+        ui.data_mut(|d| d.insert_temp(fit_id, fit));
         if shown.details != before.details {
             if self.private {
                 self.peek = shown.details.then_some(id);
@@ -4385,7 +4454,7 @@ mod ui_tests {
             s.view = View::List(Category::Projects("BEng".into()));
             s.selected = Some(id);
         }
-        h.set_size(egui::vec2(1360.0, 2000.0));
+        h.set_size(egui::vec2(1360.0, 2600.0));
         h.run_steps(3);
         let meeting = |h: &mut Harness<'_, SupervisorApp>| session(h).db.student(id).unwrap().fyp.as_ref().unwrap().meetings.clone();
 
@@ -6049,5 +6118,70 @@ mod ui_tests {
         h.run_steps(3);
         assert!(session(&mut h).db.settings.folded_sections.is_empty());
         assert!(h.query(By::new().label("MSc").role(AkRole::Button)).is_some());
+    }
+
+    /// The details panel opens at its usual width whatever the student's
+    /// roles: a row too wide on the first frame used to widen it for good,
+    /// crushing the list beside it.
+    #[test]
+    fn details_panel_keeps_its_width() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        let today = crate::ui::widgets::today();
+        let aisha = {
+            let s = session(&mut h);
+            s.db.settings.sem1_start = Some(today - Days::days(30));
+            s.db.students.extend(demo_students(today));
+            s.db_print = storage::fingerprint(&s.db);
+            s.db.students.iter().find(|s| s.name == "Aisha Khan").unwrap().id
+        };
+        h.set_size(egui::vec2(1360.0, 860.0));
+        {
+            let s = session(&mut h);
+            s.view = View::List(Category::Projects("BEng".into()));
+            s.selected = Some(aisha);
+        }
+        h.run_steps(4);
+        let left = h.get_by_label_contains("DETAILS").rect().left();
+        assert!(left > 1360.0 - 620.0, "the panel is about 560 wide, not {}", 1360.0 - left);
+        // A new placement student, whose row of roles to add is long.
+        let new = Student { name: "New One".into(), placement: Some(Default::default()), ..Default::default() };
+        let id = new.id;
+        {
+            let s = session(&mut h);
+            s.db.students.push(new);
+            s.view = View::List(Category::Placement);
+            s.selected = Some(id);
+        }
+        h.run_steps(4);
+        let left = h.get_by_label_contains("DETAILS").rect().left();
+        assert!(left > 1360.0 - 620.0, "the panel is about 560 wide, not {}", 1360.0 - left);
+        let marking = h.get_by_label(&format!("{} Marking", icons::PLUS)).rect();
+        assert!(marking.right() < 1350.0, "the roles to add wrap: {marking:?}");
+
+        // An external student's deadlines need more room: the panel widens
+        // while they're shown, and the next student has the usual width.
+        let mut p = ResearchGroup::PhdExternal.new_record();
+        p.set_brazilian(true);
+        p.brazil.qualification.deadline = Some(today + Days::days(60));
+        p.brazil.qualification.remind_from = Some(today + Days::days(40));
+        let ana = Student { name: "Ana Souza".into(), phd: Some(p), ..Default::default() };
+        let ana_id = ana.id;
+        {
+            let s = session(&mut h);
+            s.db.students.push(ana);
+            s.view = View::List(Category::Research(ResearchGroup::PhdExternal));
+            s.selected = Some(ana_id);
+        }
+        h.set_size(egui::vec2(1360.0, 2400.0));
+        h.run_steps(8);
+        let usual = h.get_by_label(&format!("{} Usual reminder", icons::BELL)).rect();
+        assert!(usual.right() <= 1346.0, "the form isn't cut off: {usual:?}");
+        shot(&mut h, "panel_fits_external");
+        session(&mut h).selected = Some(aisha);
+        session(&mut h).view = View::List(Category::Projects("BEng".into()));
+        h.run_steps(4);
+        let left = h.get_by_label_contains("DETAILS").rect().left();
+        assert!(left > 1360.0 - 620.0, "back to about 560 wide, not {}", 1360.0 - left);
     }
 }

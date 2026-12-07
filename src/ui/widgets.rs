@@ -565,9 +565,11 @@ pub fn meetings_editor(
                             // Here they wrap to a new line when short of room,
                             // rather than run over the title and its chip, or
                             // widen the panel.
-                            // Their width is known from the last frame.
+                            // Their width is known from the last frame; until
+                            // then they wrap, as the panel would keep the width
+                            // they widened it to.
                             let width_id = ui.scope_id().with("share-width");
-                            let width: f32 = ui.data(|d| d.get_temp(width_id)).unwrap_or(0.0);
+                            let width: f32 = ui.data(|d| d.get_temp(width_id)).unwrap_or(f32::INFINITY);
                             if ui.max_rect().right() - ui.cursor().left() < width {
                                 ui.end_row();
                             }
