@@ -249,7 +249,14 @@ pub fn show(ui: &mut Ui, db: &Database, cat: &Category, st: ListState<'_>) -> Li
 
     theme::card_frame(ui)
         .inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 4 })
-        .show(ui, |ui| table(ui, db, cat, &rows, mixed, headers, st.selected, st.ticked, st.private, today));
+        .show(ui, |ui| {
+            // Beside the details of a student, on a small screen, the list
+            // is narrower than its columns: it scrolls sideways in its card
+            // rather than running on under the details.
+            egui::ScrollArea::horizontal()
+                .id_salt("student-list-across")
+                .show(ui, |ui| table(ui, db, cat, &rows, mixed, headers, st.selected, st.ticked, st.private, today));
+        });
     add
 }
 
@@ -318,7 +325,7 @@ fn table(
         .sense(Sense::click())
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .column(Column::exact(24.0))
-        .column(Column::initial(210.0).at_least(140.0).resizable(true).clip(true));
+        .column(Column::auto().at_least(150.0).at_most(260.0).resizable(true).clip(true));
     for h in &headers[1..headers.len() - 1] {
         table = table.column(match *h {
             "B Number" | "Registration #" => Column::initial(110.0).resizable(true),
