@@ -425,7 +425,7 @@ fn custom_steps(ui: &mut Ui, steps: &mut Vec<CustomStep>, today: NaiveDate) {
             .striped(true)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                for h in ["Item", "Deadline", "Completed", "Remind me"] {
+                for h in ["Item", "Deadline", "Completed", "Remind me before"] {
                     ui.label(RichText::new(h).small().color(theme::muted(ui)));
                 }
                 ui.end_row();
@@ -435,7 +435,7 @@ fn custom_steps(ui: &mut Ui, steps: &mut Vec<CustomStep>, today: NaiveDate) {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.horizontal(|ui| {
                             ui.add_sized(
-                                [180.0, 22.0],
+                                [160.0, 22.0],
                                 egui::TextEdit::singleline(&mut c.title)
                                     .id_salt((c.id, "title"))
                                     .hint_text("e.g. Qualifying exam")
@@ -475,7 +475,6 @@ fn custom_steps(ui: &mut Ui, steps: &mut Vec<CustomStep>, today: NaiveDate) {
                                         ui.selectable_value(&mut c.remind.unit, unit, unit.label());
                                     }
                                 });
-                            ui.label("before");
                         })
                         .response
                         .on_hover_text("0 = no reminder");

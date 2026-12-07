@@ -371,21 +371,43 @@ pub fn section_with<R>(
 
 /// Serif page title with a muted subtitle, and room for actions on the right.
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        // The buttons first, so a long title is cut short rather than run under them.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            right(ui);
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.add(egui::Label::new(RichText::new(title).heading()).truncate());
-                    if !subtitle.is_empty() {
-                        ui.label(RichText::new(subtitle).color(muted(ui)));
-                    }
-                });
+    let heading = |ui: &mut Ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.add(egui::Label::new(RichText::new(title).heading()).truncate());
+            if !subtitle.is_empty() {
+                ui.add(egui::Label::new(RichText::new(subtitle).color(muted(ui))).truncate());
+            }
+        });
+    };
+    // Beside a wide details panel there may be no room for the title next to
+    // the buttons: then the buttons go on a line of their own beneath it.
+    // Their width is known from the last frame.
+    let buttons_id = ui.scope_id().with(("page-header-buttons", title));
+    let buttons: f32 = ui.data(|d| d.get_temp(buttons_id)).unwrap_or(0.0);
+    let title_width = ui.fonts_mut(|f| {
+        f.layout_no_wrap(title.to_string(), TextStyle::Heading.resolve(ui.style()), Color32::WHITE).size().x
+    });
+    let measure = |ui: &mut Ui, right: Box<dyn FnOnce(&mut Ui) + '_>| {
+        let width = ui.horizontal(|ui| right(ui)).response.rect.width();
+        ui.data_mut(|d| d.insert_temp(buttons_id, width));
+    };
+    if buttons > 0.0 && ui.available_width() < title_width + buttons + 24.0 {
+        heading(ui);
+        ui.add_space(6.0);
+        measure(ui, Box::new(right));
+    } else {
+        ui.horizontal(|ui| {
+            // The buttons first, so a long title is cut short rather than run under them.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let start = ui.cursor().right();
+                right(ui);
+                let width = start - ui.cursor().right();
+                ui.data_mut(|d| d.insert_temp(buttons_id, width));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), heading);
             });
         });
-    });
+    }
     ui.add_space(14.0);
 }
 

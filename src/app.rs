@@ -1111,7 +1111,7 @@ impl Session {
             .inner_margin(egui::Margin { left: 20, right: 14, top: 20, bottom: 8 });
         // Wide forms would otherwise stretch the panel until the list beside it
         // is crushed; keep room for the list's name column and header.
-        let max = (ui.available_width() - 440.0).max(420.0);
+        let max = (ui.available_width() - 320.0).max(420.0);
         egui::Panel::right("detail")
             .resizable(true)
             .default_size(500.0)
