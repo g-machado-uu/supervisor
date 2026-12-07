@@ -265,19 +265,40 @@ pub fn show(
 
     let n = st.selected.len();
     let subtitle = match n {
+        0 if st.layout == Layout::Month => {
+            "Click to select · double-click to open the student · drag to move · right-click for more".to_string()
+        }
         0 => "Tick items to export them · right-click an item to edit or delete it".to_string(),
         1 => "1 item selected – export it, or press Delete to remove it".to_string(),
         n => format!("{n} items selected – export them, or press Delete to remove them"),
     };
     theme::page_header(ui, "Calendar", &subtitle, |ui| {
-        if ui
-            .add_enabled(n > 0, theme::primary_button(format!("{}  Export {n} selected", icons::EXPORT)))
-            .on_hover_text("Save the selected items as an .ics file")
-            .on_disabled_hover_text("Tick the items to export")
-            .clicked()
-        {
-            action = CalAction::Export(st.selected.clone());
-        }
+        // Export, with how to export beside it.
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            let options = egui::containers::menu::MenuButton::from_button(
+                egui::Button::new(icons::CARET_DOWN).min_size(egui::vec2(30.0, 34.0)),
+            )
+            .config(config);
+            let (resp, _) = options.ui(ui, |ui| {
+                ui.label(theme::semibold("When exporting"));
+                ui.checkbox(&mut st.as_series, format!("{} Repeats as one series", icons::REPEAT))
+                    .on_hover_text("Selecting any week exports the whole series, ending when it ends, with cancelled and moved weeks");
+                ui.checkbox(with_guests, format!("{} Students as guests", icons::PAPER_PLANE_TILT))
+                    .on_hover_text("You as organiser and the students (and line managers for visits) as guests, so Outlook can send the invitations");
+            });
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Export options"));
+            resp.on_hover_text("Export options: repeats as one series, students as guests");
+            if ui
+                .add_enabled(n > 0, theme::primary_button(format!("{}  Export {n} selected", icons::EXPORT)))
+                .on_hover_text("Save the selected items as an .ics file")
+                .on_disabled_hover_text("Tick the items to export")
+                .clicked()
+            {
+                action = CalAction::Export(st.selected.clone());
+            }
+        });
         if ui
             .add(egui::Button::new(format!("{}  Import…", icons::DOWNLOAD_SIMPLE)).min_size(egui::vec2(0.0, 34.0)))
             .on_hover_text("Bring in events from another calendar (.ics from Outlook or Google Calendar)")
@@ -331,33 +352,33 @@ pub fn show(
         }
     });
     ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        theme::toggle_pill(ui, &mut st.meetings, icons::USERS, "Meetings", theme::accent());
-        theme::toggle_pill(ui, &mut st.visits, icons::BUILDINGS, "Visits", theme::AMBER);
-        theme::toggle_pill(ui, &mut st.deadlines, icons::PUSH_PIN, "Deadlines", theme::RED);
-        theme::toggle_pill(ui, &mut st.reminders, icons::BELL, "Reminders", theme::GREY);
-        if !db.entries.is_empty() {
-            theme::toggle_pill(ui, &mut st.other, icons::CALENDAR_BLANK, "Other", theme::GREY)
-                .on_hover_text("Imported events that aren't linked to a student");
-        }
-        timetables_filter(ui, db, st);
-        ui.separator();
-        if ui.button("Select all shown").clicked() {
-            st.selected.extend(
-                events
-                    .iter()
-                    .filter(|e| !e.cancelled)
-                    .map(|e| e.uid.clone()),
-            );
-        }
-        if ui.button("Clear").clicked() {
-            st.selected.clear();
-        }
-        ui.separator();
-        ui.checkbox(&mut st.as_series, format!("{} Repeats as one series", icons::REPEAT))
-            .on_hover_text("Selecting any week exports the whole series, ending when it ends, with cancelled and moved weeks");
-        ui.checkbox(with_guests, format!("{} Students as guests", icons::PAPER_PLANE_TILT))
-            .on_hover_text("You as organiser and the students (and line managers for visits) as guests, so Outlook can send the invitations");
+    // What is shown on the left; selecting it on the right.
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add_enabled(n > 0, egui::Button::new("Clear")).on_hover_text("Untick everything").clicked() {
+                st.selected.clear();
+            }
+            if ui.button("Select all shown").clicked() {
+                st.selected.extend(
+                    events
+                        .iter()
+                        .filter(|e| !e.cancelled)
+                        .map(|e| e.uid.clone()),
+                );
+            }
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
+                theme::toggle_pill(ui, &mut st.meetings, icons::USERS, "Meetings", theme::accent());
+                theme::toggle_pill(ui, &mut st.visits, icons::BUILDINGS, "Visits", theme::AMBER);
+                theme::toggle_pill(ui, &mut st.deadlines, icons::PUSH_PIN, "Deadlines", theme::RED);
+                theme::toggle_pill(ui, &mut st.reminders, icons::BELL, "Reminders", theme::GREY);
+                if !db.entries.is_empty() {
+                    theme::toggle_pill(ui, &mut st.other, icons::CALENDAR_BLANK, "Other", theme::GREY)
+                        .on_hover_text("Imported events that aren't linked to a student");
+                }
+                timetables_filter(ui, db, st);
+            });
+        });
     });
     ui.add_space(10.0);
 
@@ -987,14 +1008,6 @@ fn month(
     // Leave room for the scroll bar and the cell borders.
     let col = ((ui.available_width() - week_col - gap * 8.0 - 16.0) / 7.0).max(90.0);
 
-    ui.label(
-        RichText::new(
-            "Click an item to select it, double-click to open the student, drag it to another day to move it. \
-             Right-click for more; press Delete to remove the selected items.",
-        )
-            .small()
-            .color(theme::muted(ui)),
-    );
     egui::ScrollArea::vertical()
         .id_salt("calendar-month-page")
         .auto_shrink(false)

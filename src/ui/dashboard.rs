@@ -485,8 +485,11 @@ fn mini_month(ui: &mut Ui, settings: &Settings, events: &[Event], today: NaiveDa
             });
         }
         ui.add_space(4.0);
+        // Lines of small text, not of buttons: without these a wrapped
+        // legend left a gap the height of a button between its lines.
+        ui.spacing_mut().item_spacing = egui::vec2(12.0, 2.0);
+        ui.spacing_mut().interact_size.y = 14.0;
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
             for (kind, label) in [
                 (EventKind::FypMeeting, "Project"),
                 (EventKind::Visit, "Visit"),

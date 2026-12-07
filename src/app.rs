@@ -6189,4 +6189,22 @@ mod ui_tests {
         let left = h.get_by_label(&details_title()).rect().left();
         assert!(left > 1360.0 - 620.0, "back to about 560 wide, not {}", 1360.0 - left);
     }
+
+    /// How to export (repeats as one series, students as guests) is in a
+    /// menu beside the Export button, which stays open while it is changed.
+    #[test]
+    fn export_options_are_beside_the_export_button() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        session(&mut h).view = View::Calendar;
+        h.run_steps(3);
+        assert!(h.query_by_label_contains("Students as guests").is_none(), "in the menu");
+        h.get_by_label("Export options").click();
+        h.run_steps(3);
+        h.get_by_label_contains("Students as guests").click();
+        h.run_steps(3);
+        assert!(!session(&mut h).db.settings.export_with_guests);
+        assert!(h.query_by_label_contains("Repeats as one series").is_some(), "still open");
+        shot(&mut h, "calendar_export_options");
+    }
 }
