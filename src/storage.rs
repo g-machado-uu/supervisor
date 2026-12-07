@@ -1067,6 +1067,61 @@ pub fn remember_ui_scale(scale: f32) {
     }
 }
 
+/// The window on this computer when it was last used: its size in logical
+/// pixels when not maximised, and whether it was maximised.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowSize {
+    pub width: f32,
+    pub height: f32,
+    pub maximized: bool,
+}
+
+/// The smallest window the interface is laid out for.
+pub const MIN_WINDOW: (f32, f32) = (960.0, 600.0);
+
+/// Non-secret preference file, like `ui_scale.txt`: each computer has its
+/// own screen.
+fn window_file() -> Option<PathBuf> {
+    project_dirs().map(|d| d.config_dir().join("window.txt"))
+}
+
+fn read_window(file: &Path) -> Option<WindowSize> {
+    let text = fs::read_to_string(file).ok()?;
+    let mut words = text.split_whitespace();
+    let width: f32 = words.next()?.parse().ok()?;
+    let height: f32 = words.next()?.parse().ok()?;
+    let maximized = words.next() == Some("maximized");
+    (width.is_finite() && height.is_finite()).then(|| WindowSize {
+        width: width.clamp(MIN_WINDOW.0, 16384.0),
+        height: height.clamp(MIN_WINDOW.1, 16384.0),
+        maximized,
+    })
+}
+
+/// The window as it was left on this computer, if it has been opened here.
+pub fn window_size() -> Option<WindowSize> {
+    if cfg!(test) {
+        return None;
+    }
+    read_window(&window_file()?)
+}
+
+pub fn remember_window(window: WindowSize) {
+    // Tests run in windows of their own size; don't change the real app's.
+    if cfg!(test) {
+        return;
+    }
+    if let Some(f) = window_file()
+        && f.parent().is_none_or(|dir| create_private_dir(dir).is_ok())
+    {
+        let _ = write_atomic(&f, window_text(window).as_bytes());
+    }
+}
+
+fn window_text(w: WindowSize) -> String {
+    format!("{:.0} {:.0}{}", w.width, w.height, if w.maximized { " maximized" } else { "" })
+}
+
 fn sibling(path: &Path, ext: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".");
@@ -1353,6 +1408,22 @@ mod tests {
         assert_eq!(read_ui_scale(&file), Some(UI_SCALE.1));
         fs::write(&file, "nonsense").unwrap();
         assert_eq!(read_ui_scale(&file), None);
+    }
+
+    #[test]
+    fn window_size_is_read_back_and_kept_in_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("window.txt");
+        assert_eq!(read_window(&file), None);
+        let w = WindowSize { width: 1500.0, height: 900.0, maximized: true };
+        fs::write(&file, window_text(w)).unwrap();
+        assert_eq!(read_window(&file), Some(w));
+        fs::write(&file, "1500 900").unwrap();
+        assert_eq!(read_window(&file), Some(WindowSize { maximized: false, ..w }));
+        fs::write(&file, "200 100").unwrap();
+        assert_eq!(read_window(&file), Some(WindowSize { width: MIN_WINDOW.0, height: MIN_WINDOW.1, maximized: false }));
+        fs::write(&file, "nonsense").unwrap();
+        assert_eq!(read_window(&file), None);
     }
 
     #[test]

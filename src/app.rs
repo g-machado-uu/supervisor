@@ -38,6 +38,17 @@ pub struct SupervisorApp {
     /// The reminder to set up a placement module has had its chance this
     /// launch; locking and unlocking again doesn't repeat it.
     placement_reminded: bool,
+    window: WindowTracker,
+}
+
+/// Follows the window's size, to open it the same way next time.
+#[derive(Default)]
+struct WindowTracker {
+    /// Checked against the screen once, when its size is first known.
+    fitted: bool,
+    seen: Option<storage::WindowSize>,
+    changed_at: f64,
+    saved: Option<storage::WindowSize>,
 }
 
 enum Screen {
@@ -61,7 +72,8 @@ impl SupervisorApp {
             (None, Some(path)) => LockScreen::new(path, true),
             (None, None) => LockScreen::new(storage::default_path(), false),
         };
-        Self { screen: Screen::Locked(lock), ui_scale, placement_reminded: false }
+        let window = WindowTracker { saved: storage::window_size(), ..Default::default() };
+        Self { screen: Screen::Locked(lock), ui_scale, placement_reminded: false, window }
     }
 }
 
@@ -80,6 +92,7 @@ impl SupervisorApp {
 impl eframe::App for SupervisorApp {
     // Also runs while the window is hidden, so idle locking works then too.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.window.track(ctx);
         let Screen::Unlocked(s) = &mut self.screen else { return };
         let now = ctx.input(|i| i.time);
         s.poll_save(now, false);
@@ -124,6 +137,55 @@ impl eframe::App for SupervisorApp {
             },
         }
         self.remember_ui_scale(ui.ctx());
+    }
+}
+
+impl WindowTracker {
+    fn track(&mut self, ctx: &egui::Context) {
+        let info = ctx.input(|i| i.viewport().clone());
+        let now = ctx.input(|i| i.time);
+        // Sizes from egui are in its points, which the zoom enlarges.
+        let zoom = ctx.zoom_factor();
+        // A size kept from a larger screen is brought within this one.
+        if !self.fitted
+            && let (Some(screen), Some(rect)) = (info.monitor_size, info.inner_rect)
+        {
+            self.fitted = true;
+            let fit = screen * 0.92;
+            if info.maximized != Some(true) && (rect.width() > fit.x || rect.height() > fit.y) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(rect.size().min(fit)));
+            }
+        }
+        if info.minimized == Some(true) || info.fullscreen == Some(true) {
+            return;
+        }
+        let current = match (info.maximized, info.inner_rect) {
+            // Maximised: keep the size to return to.
+            (Some(true), _) => {
+                let normal = self.seen.or(self.saved).unwrap_or(storage::WindowSize {
+                    width: 1360.0,
+                    height: 860.0,
+                    maximized: true,
+                });
+                storage::WindowSize { maximized: true, ..normal }
+            }
+            (_, Some(rect)) => storage::WindowSize {
+                width: (rect.width() * zoom).round(),
+                height: (rect.height() * zoom).round(),
+                maximized: false,
+            },
+            _ => return,
+        };
+        if self.seen != Some(current) {
+            self.seen = Some(current);
+            self.changed_at = now;
+        }
+        // Once the size has settled, or as the window closes.
+        let closing = info.close_requested();
+        if self.saved != self.seen && (closing || now - self.changed_at > 2.0) {
+            storage::remember_window(current);
+            self.saved = Some(current);
+        }
     }
 }
 
@@ -5764,5 +5826,55 @@ mod ui_tests {
         h.run_steps(3);
         assert!(h.query_by_label_contains("The weights add up to 90%, not 100%").is_some());
         shot(&mut h, "54_module_markers");
+    }
+
+    /// The main screens on a 1080p laptop at 150% (1280 × 720 points) and on
+    /// a 1080p monitor at 100%: what needs doing stays in sight on the first.
+    #[test]
+    fn layout_at_common_screen_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        let today = crate::ui::widgets::today();
+        let sean = {
+            let s = session(&mut h);
+            s.db.settings.sem1_start = Some(today - Days::days(30));
+            s.db.settings.sem2_start = Some(today + Days::days(90));
+            s.db.students.extend(demo_students(today));
+            s.db_print = storage::fingerprint(&s.db);
+            s.db.students.iter().find(|s| s.name == "Sean O'Neill").unwrap().id
+        };
+        h.event(egui::Event::PointerGone);
+        for (w, height) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            let size = format!("{w:.0}x{height:.0}");
+            h.set_size(egui::vec2(w, height));
+            {
+                let s = session(&mut h);
+                s.view = View::Dashboard;
+                s.selected = None;
+            }
+            h.run_steps(4);
+            let attention = h.get_by_label_contains("NEEDS ATTENTION").rect();
+            assert!(attention.bottom() < height - 40.0, "{size}: Needs attention is out of sight");
+            shot(&mut h, &format!("size_{size}_dashboard"));
+            {
+                let s = session(&mut h);
+                s.view = View::List(Category::Advisee);
+                s.selected = Some(sean);
+            }
+            h.run_steps(4);
+            shot(&mut h, &format!("size_{size}_student"));
+            {
+                let s = session(&mut h);
+                s.view = View::Calendar;
+                s.selected = None;
+                s.calendar.layout = crate::ui::calendar::Layout::Month;
+                s.calendar.month = today.with_day(1).unwrap();
+            }
+            h.run_steps(4);
+            shot(&mut h, &format!("size_{size}_calendar"));
+            session(&mut h).view = View::Settings;
+            h.run_steps(4);
+            shot(&mut h, &format!("size_{size}_settings"));
+        }
     }
 }
