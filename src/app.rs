@@ -2953,6 +2953,57 @@ mod ui_tests {
     }
 
     #[test]
+    fn a_student_reminder_is_added_and_shows_on_the_dashboard() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        let today = widgets::today();
+        let ana = Student { name: "Ana Souza".into(), advisee: Some(Default::default()), ..Default::default() };
+        let id = ana.id;
+        {
+            let s = session(&mut h);
+            s.db.students.push(ana);
+            s.view = View::List(Category::Advisee);
+            s.selected = Some(id);
+        }
+        h.set_size(egui::vec2(1360.0, 860.0));
+        h.run_steps(4);
+
+        // With none, the card is its heading and button, in sight on opening.
+        let add = h.get_by_label(&format!("{} Add reminder", icons::PLUS)).rect();
+        assert!(add.bottom() < 860.0, "the button is in sight: {add:?}");
+        h.get_by_label(&format!("{} Add reminder", icons::PLUS)).click();
+        h.run_steps(3);
+        let r = session(&mut h).db.student(id).unwrap().reminders[0].clone();
+        assert_eq!(r.remind, crate::model::Lead { amount: 7, unit: crate::model::LeadUnit::Days }, "a week, in days");
+
+        // One soon, one later in the year.
+        {
+            let s = session(&mut h);
+            let reminders = &mut s.db.student_mut(id).unwrap().reminders;
+            reminders[0].title = "Ask about the ethics form".into();
+            reminders[0].milestone.deadline = Some(today + Days::days(5));
+            let mut later = crate::model::CustomStep::reminder();
+            later.title = "Check the placement offer".into();
+            later.milestone.deadline = Some(today + Days::days(40));
+            reminders.push(later);
+        }
+        // The pointer away from the button just clicked, for the picture.
+        h.event(egui::Event::PointerMoved(egui::pos2(500.0, 700.0)));
+        h.run_steps(4);
+        shot(&mut h, "60_student_reminders");
+        // When each goes under Needs attention is worked out for the user.
+        assert!(h.query_by_label_contains("Under Needs attention now").is_some());
+        let later = h.get_by_label_contains("Under Needs attention from").rect();
+        assert!(later.right() < 1355.0, "the card fits the panel: {later:?}");
+
+        session(&mut h).view = View::Dashboard;
+        session(&mut h).selected = None;
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("Ana Souza – Ask about the ethics form due").is_some());
+        assert!(h.query_by_label_contains("Check the placement offer").is_none(), "not yet: 40 days away");
+    }
+
+    #[test]
     fn a_reminder_on_the_dashboard_can_be_put_off() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("data.svt");

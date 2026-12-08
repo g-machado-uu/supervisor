@@ -2265,6 +2265,40 @@ impl Default for CustomStep {
     }
 }
 
+impl CustomStep {
+    /// A new reminder of a student's: shown a week before, counted in days.
+    pub fn reminder() -> Self {
+        Self {
+            remind: Lead {
+                amount: 7,
+                unit: LeadUnit::Days,
+            },
+            ..Default::default()
+        }
+    }
+
+    /// How "Later" on the dashboard finds a student's reminder.
+    pub fn reminder_key(&self) -> String {
+        format!("reminder-{}", self.id)
+    }
+
+    /// When a student's reminder goes under Needs attention: its lead in
+    /// days before the date (0 is the day itself), or later if it was put off.
+    pub fn shows_from(&self) -> Option<NaiveDate> {
+        let due = self.milestone.deadline?;
+        let usual = self.remind.before(due).unwrap_or(due);
+        Some(self.milestone.remind_from.map_or(usual, |later| later.max(usual)))
+    }
+
+    /// The name of a student's reminder, or "Reminder" if it has none.
+    pub fn reminder_title(&self) -> &str {
+        match self.title.trim() {
+            "" => "Reminder",
+            title => title,
+        }
+    }
+}
+
 /// One dated step of a research degree, for events, reminders and editing
 /// (change a copy, then write it back with `PhdRecord::milestone_mut`).
 pub struct PhdStep {
@@ -2966,6 +3000,9 @@ pub struct Student {
     pub rar_notes: String,
     /// Modules carried from the previous semester.
     pub modules: PendingModules,
+    /// Anything to remember about the student, each on a date and shown
+    /// under Needs attention a while before it.
+    pub reminders: Vec<CustomStep>,
 }
 
 impl Default for Student {
@@ -2986,6 +3023,7 @@ impl Default for Student {
             timetable: Timetable::default(),
             rar: false,
             rar_notes: String::new(),
+            reminders: Vec::new(),
             modules: PendingModules::default(),
         }
     }
@@ -4158,6 +4196,25 @@ impl Database {
     fn student_events(&self, s: &Student, out: &mut Vec<Event>) {
         let settings = &self.settings;
         let name = s.title_name();
+        for r in &s.reminders {
+            if let Some(date) = r.milestone.deadline {
+                out.push(Event {
+                    uid: format!("{}-{}", r.reminder_key(), s.id),
+                    student_id: s.id,
+                    date,
+                    time: None,
+                    kind: EventKind::Reminder,
+                    title: format!("{} – {name}", r.reminder_title()),
+                    done: r.milestone.done,
+                    online: false,
+                    platform: Platform::Teams,
+                    link: String::new(),
+                    location: String::new(),
+                    series: None,
+                    cancelled: false,
+                });
+            }
+        }
         if let Some(fyp) = &s.fyp {
             let short = settings.programme_short(&fyp.programme);
             for m in &fyp.meetings {
@@ -4499,6 +4556,21 @@ impl Database {
             })
         };
         for s in self.students.iter().filter(|s| !s.archived) {
+            for r in &s.reminders {
+                let m = &r.milestone;
+                let Some(due) = m.deadline.filter(|_| !m.done) else {
+                    continue;
+                };
+                let title = r.reminder_title();
+                if due < today {
+                    push(s, Severity::Overdue, format!("{title} overdue (due {due})"));
+                } else if r.shows_from().is_some_and(|from| from <= today) {
+                    push(s, Severity::Pending, format!("{title} due {due}"));
+                    if let Some(item) = out.borrow_mut().last_mut() {
+                        item.later = Some((r.reminder_key(), due));
+                    }
+                }
+            }
             if let Some(fyp) = &s.fyp {
                 if !fyp.initial_contact {
                     push(s, Severity::Pending, "no initial contact yet".into());
@@ -4708,8 +4780,14 @@ impl Database {
     }
 
     /// Put off the reminder of research deadline `key` of a student until `until`.
+    /// Or of one of the student's own reminders, by its `CustomStep::reminder_key`.
     pub fn remind_later(&mut self, student_id: Uuid, key: &str, until: NaiveDate) -> bool {
-        let Some(m) = self.student_mut(student_id).and_then(|s| s.phd.as_mut()).and_then(|p| p.milestone_mut(key)) else {
+        let Some(s) = self.student_mut(student_id) else { return false };
+        let m = match s.reminders.iter_mut().find(|r| r.reminder_key() == key) {
+            Some(r) => Some(&mut r.milestone),
+            None => s.phd.as_mut().and_then(|p| p.milestone_mut(key)),
+        };
+        let Some(m) = m else {
             return false;
         };
         m.remind_from = Some(until);
@@ -6489,6 +6567,60 @@ mod tests {
         let overdue = db.attention(d(2027, 9, 2));
         assert_eq!((overdue[0].severity, overdue[0].later.is_some()), (Severity::Overdue, false));
         assert!(!db.remind_later(id, "nothing-like-this", until));
+    }
+
+    #[test]
+    fn student_reminders_need_attention_and_can_be_put_off() {
+        let today = d(2027, 3, 1);
+        let mut db = Database::default();
+        let mut s = Student { name: "Ana".into(), ..Default::default() };
+        let mut soon = CustomStep::reminder();
+        soon.title = "Ask about the ethics form".into();
+        soon.milestone.deadline = Some(d(2027, 3, 5));
+        let mut far = CustomStep::reminder();
+        far.milestone.deadline = Some(d(2027, 3, 20));
+        let mut past = CustomStep::reminder();
+        past.title = "Send the letter".into();
+        past.milestone.deadline = Some(d(2027, 2, 20));
+        let mut done = past.clone();
+        done.id = Uuid::new_v4();
+        done.milestone.done = true;
+        let key = soon.reminder_key();
+        s.reminders = vec![soon, far, past, done];
+        let id = s.id;
+        db.students.push(s);
+
+        let messages = |db: &Database| -> Vec<(Severity, String, bool)> {
+            db.attention(today).into_iter().map(|a| (a.severity, a.message, a.later.is_some())).collect()
+        };
+        assert_eq!(
+            messages(&db),
+            vec![
+                (Severity::Overdue, "Ana – Send the letter overdue (due 2027-02-20)".into(), false),
+                (Severity::Pending, "Ana – Ask about the ethics form due 2027-03-05".into(), true),
+            ]
+        );
+        // Put off to the day before: gone until then.
+        assert!(db.remind_later(id, &key, d(2027, 3, 4)));
+        assert_eq!(messages(&db).len(), 1);
+        // A reminder with no name, on its day, is called "Reminder".
+        let far = messages(&Database {
+            students: vec![Student { reminders: vec![CustomStep { milestone: Milestone { deadline: Some(today), ..Default::default() }, ..CustomStep::reminder() }], ..Default::default() }],
+            ..Default::default()
+        });
+        assert!(far[0].1.ends_with("Reminder due 2027-03-01"), "{far:?}");
+        // 0 days before: on the day itself, not never.
+        let on_the_day = CustomStep {
+            remind: Lead { amount: 0, unit: LeadUnit::Days },
+            milestone: Milestone { deadline: Some(d(2027, 3, 3)), ..Default::default() },
+            ..CustomStep::reminder()
+        };
+        assert_eq!(on_the_day.shows_from(), Some(d(2027, 3, 3)));
+
+        // Each is in the calendar on its date, done or not.
+        let events: Vec<_> = db.events().into_iter().filter(|e| e.kind == EventKind::Reminder).collect();
+        assert_eq!(events.len(), 4);
+        assert!(events.iter().any(|e| e.title == "Ask about the ethics form – Ana" && e.date == d(2027, 3, 5)));
     }
 
     #[test]

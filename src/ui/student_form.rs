@@ -3,7 +3,7 @@
 use egui::{Align, Layout, RichText, Ui};
 
 use crate::model::{
-    AdviseeRecord, FypRecord, MarkingRecord, PhdRecord, PlacementRecord, Settings, Student, StudyYear, is_cpf, is_ni_number,
+    AdviseeRecord, CustomStep, FypRecord, MarkingRecord, PhdRecord, PlacementRecord, Settings, Student, StudyYear, is_cpf, is_ni_number,
     masked,
 };
 use crate::ui::widgets::Share;
@@ -280,6 +280,9 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
             });
         }
 
+        ui.add_space(10.0);
+        reminders(ui, &mut s.reminders);
+
         if s.follows_modules(settings) {
             ui.add_space(10.0);
             modules::card(ui, s, settings, shown);
@@ -361,6 +364,133 @@ pub fn show(ui: &mut Ui, s: &mut Student, settings: &Settings, duplicate_b: bool
 }
 
 /// `jump`: the role whose chip was clicked, to open and scroll to.
+/// The student's own reminders, under their details so that they are in
+/// sight on opening the student: anything, on a date, shown under Needs
+/// attention a number of days before it. Laid out as a to-do list, as the
+/// text is what matters: ticked when done, the text across the card, and
+/// the date and how long before it underneath. With none, the card is its
+/// heading and button.
+fn reminders(ui: &mut Ui, items: &mut Vec<CustomStep>) {
+    let mut add = false;
+    let right = |ui: &mut Ui| {
+        let resp = ui.small_button(format!("{} Add reminder", icons::PLUS));
+        if resp.on_hover_text("Something to remember about this student, shown under Needs attention before its date").clicked() {
+            add = true;
+        }
+    };
+    let today = widgets::today();
+    let mut remove = None;
+    let title = (icons::BELL, "Reminders", theme::ink(ui));
+    theme::fold_card(ui, "reminders", title, true, false, right, |ui| {
+        for (i, r) in items.iter_mut().enumerate() {
+            if i > 0 {
+                ui.add_space(4.0);
+                ui.separator();
+                ui.add_space(4.0);
+            }
+            ui.push_id(r.id, |ui| {
+                if reminder_row(ui, r, today) {
+                    remove = Some(i);
+                }
+            });
+        }
+    });
+    if let Some(i) = remove {
+        items.remove(i);
+    }
+    if add {
+        items.push(CustomStep::reminder());
+    }
+}
+
+/// One reminder; true if it is to be removed.
+fn reminder_row(ui: &mut Ui, r: &mut CustomStep, today: chrono::NaiveDate) -> bool {
+    let mut remove = false;
+    let m = &r.milestone;
+    let color = match m.deadline {
+        _ if m.done => theme::muted(ui),
+        Some(due) if due < today => theme::fg(ui, theme::RED),
+        Some(_) if r.shows_from().is_some_and(|from| from <= today) => theme::fg(ui, theme::AMBER),
+        _ => ui.visuals().text_color(),
+    };
+    ui.spacing_mut().item_spacing.y = 2.0;
+    let start = ui.cursor().left();
+    let mut text_left = start;
+    ui.horizontal(|ui| {
+        let done = ui.checkbox(&mut r.milestone.done, "").on_hover_text("Done: no longer shown under Needs attention");
+        if done.changed() {
+            r.milestone.done_on = r.milestone.done.then_some(today);
+        }
+        // The bin at the end, the text filling what is left: the row fits
+        // the card rather than widening the panel.
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let clicked = theme::trash_button(ui).on_hover_text("Remove this reminder").clicked();
+            let ask = |_: &()| {
+                let blank = *r == CustomStep { id: r.id, ..CustomStep::reminder() };
+                (!blank).then(|| widgets::Ask {
+                    title: "Remove this reminder?".into(),
+                    body: match r.title.trim() {
+                        "" => "The reminder is removed, with its date.".into(),
+                        title => format!("“{title}” is removed, with its date."),
+                    },
+                    button: "Remove".into(),
+                })
+            };
+            if widgets::confirmed(ui, egui::Id::unique(("remove-reminder", r.id)), clicked.then_some(()), ask).is_some() {
+                remove = true;
+            }
+            let size = [ui.available_width(), ui.spacing().interact_size.y + 4.0];
+            let text = ui.add_sized(
+                size,
+                egui::TextEdit::singleline(&mut r.title)
+                    .hint_text("What to remember, e.g. ask about the ethics form")
+                    .text_color(color),
+            );
+            text_left = text.rect.left();
+        });
+    });
+    // Under the text, past the tick.
+    let indent = text_left - start;
+    ui.horizontal(|ui| {
+        ui.add_space(indent);
+        widgets::opt_date(ui, "date", &mut r.milestone.deadline);
+        ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(RichText::new("Remind me").small().color(theme::muted(ui)));
+        // Days only: a number of days is all it asks for.
+        r.remind.unit = crate::model::LeadUnit::Days;
+        ui.add(egui::DragValue::new(&mut r.remind.amount).range(0..=365))
+            .on_hover_text("Days before the date it goes under Needs attention; 0 is the day itself");
+        let days = if r.remind.amount == 1 { "day before" } else { "days before" };
+        ui.label(RichText::new(days).small().color(theme::muted(ui)));
+    });
+    let note = match (r.milestone.done, r.milestone.deadline, r.shows_from()) {
+        (true, _, _) => r.milestone.done_on.map(|d| format!("{} Done {}", icons::CHECK, d.format("%d %b %Y"))),
+        (false, None, _) => Some("Choose a date for it to show under Needs attention".into()),
+        (false, Some(due), _) if due < today => Some(format!("{} Overdue: under Needs attention until ticked", icons::BELL)),
+        (false, Some(_), Some(from)) if from <= today => Some(format!("{} Under Needs attention now", icons::BELL)),
+        (false, Some(_), Some(from)) => {
+            let later = if r.milestone.remind_from.is_some() { " (put off)" } else { "" };
+            Some(format!("{} Under Needs attention from {}{later}", icons::BELL, from.format("%a %d %b %Y")))
+        }
+        _ => None,
+    };
+    ui.horizontal(|ui| {
+        ui.add_space(indent);
+        if let Some(note) = note {
+            ui.label(RichText::new(note).small().color(theme::muted(ui)));
+        }
+        if !r.milestone.done && r.milestone.remind_from.is_some() {
+            let resp = ui.small_button(icons::BELL);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Usual reminder"));
+            if resp.on_hover_text("Put off from the dashboard. Click to be reminded at the usual time again.").clicked() {
+                r.milestone.remind_from = None;
+            }
+        }
+    });
+    remove
+}
+
 fn role_section(ui: &mut Ui, role: Role, jump: Option<Role>, action: &mut FormAction, add: impl FnOnce(&mut Ui)) {
     let (icon, color) = role.style();
     ui.add_space(10.0);

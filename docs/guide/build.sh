@@ -15,7 +15,9 @@ shots=$root/target/guide-shots
 
 if [[ "${1:-}" != "--no-shots" ]]; then
   rm -rf "$shots" && mkdir -p "$shots"
-  (cd "$root" && SUPERVISOR_SHOTS="$PWD/target/guide-shots" cargo test --release --quiet >/dev/null)
+  # One test at a time: rendering many pictures at once can crash some
+  # graphics drivers.
+  (cd "$root" && SUPERVISOR_SHOTS="$PWD/target/guide-shots" cargo test --release --quiet -- --test-threads=1 >/dev/null)
   # Whole screens, as the tests take them.
   for f in dashboard student calendar timetable 01_create_password 02_data_file_not_found \
            02_add_student_dialog 04_calendar 26_dashboard_private 24_import_dialog student_import \
@@ -37,6 +39,7 @@ panel-external     panel_fits_external          660x1060+700+1150
 panel-marking      51_marking_panel             560x1300+800+0
 panel-clash        32_meeting_clash             560x330+800+1480
 panel-later        40_remind_me_later           760x560+232+0
+panel-reminders    60_student_reminders         560x305+800+555
 panel-modules      gif_modules_08               560x860+800+0
 export-options     calendar_export_options      720x190+640+0
 CROPS
