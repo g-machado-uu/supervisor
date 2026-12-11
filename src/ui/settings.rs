@@ -688,12 +688,13 @@ pub fn show(
                     .color(theme::muted(ui)),
             );
         });
-        if wide {
-            let view = ui.clip_rect();
-            let rect = egui::Rect::from_min_size(
-                egui::pos2(left + width + CONTENTS_GAP, view.top() + 4.0),
-                egui::vec2(CONTENTS_WIDTH, view.height() - 4.0),
-            );
+        // A card can be wider than asked for (a module's coursework table,
+        // say): the list goes beside the widest, and is left out when that
+        // leaves no room for it.
+        let view = ui.clip_rect();
+        let x = ui.min_rect().right().max(left + width) + CONTENTS_GAP;
+        if wide && x + CONTENTS_WIDTH <= view.right() {
+            let rect = egui::Rect::from_min_size(egui::pos2(x, view.top() + 4.0), egui::vec2(CONTENTS_WIDTH, view.height() - 4.0));
             contents.list(ui, rect);
         }
     });

@@ -121,6 +121,19 @@ pub fn opt_date(ui: &mut Ui, salt: impl AsIdSalt, value: &mut Option<NaiveDate>)
     ui.push_id(salt, |ui| date_field(ui, value, today()));
 }
 
+/// A student's own deadline for a coursework, whose deadline for everyone
+/// is `deadline`. A date on that deadline is no extension: it is shown, and
+/// kept, as none. "Set date" starts a week after the deadline.
+pub fn extension_date(ui: &mut Ui, salt: impl AsIdSalt, value: &mut Option<NaiveDate>, deadline: Option<NaiveDate>) {
+    let mut shown = value.filter(|d| Some(*d) != deadline);
+    let before = shown;
+    let default = deadline.map_or_else(today, |d| d + chrono::Days::new(7));
+    ui.push_id(salt, |ui| date_field(ui, &mut shown, default));
+    if shown != before {
+        *value = shown.filter(|d| Some(*d) != deadline);
+    }
+}
+
 /// `opt_date`, with "Set date" starting from `default`.
 fn date_field(ui: &mut Ui, value: &mut Option<NaiveDate>, default: NaiveDate) {
     ui.horizontal(|ui| match value {

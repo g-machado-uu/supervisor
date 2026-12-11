@@ -32,12 +32,13 @@ fn extensions(ui: &mut Ui, m: &mut MarkingRecord, settings: &Settings) {
                         ui.label(&cw.title);
                         ui.label(RichText::new(&module.code).small().color(theme::muted(ui)));
                     });
-                    match settings.template_deadline(module, cw) {
+                    let deadline = settings.template_deadline(module, cw);
+                    match deadline {
                         Some(due) => ui.label(widgets::fmt_date(Some(due))),
                         None => ui.label(RichText::new("TBC").color(theme::muted(ui))),
                     };
                     fyp::edit_status(&mut m.coursework, cw.id, |status| {
-                        widgets::opt_date(ui, ("marking-ext", cw.id), &mut status.deadline_override);
+                        widgets::extension_date(ui, ("marking-ext", cw.id), &mut status.deadline_override, deadline);
                     });
                     ui.end_row();
                 }

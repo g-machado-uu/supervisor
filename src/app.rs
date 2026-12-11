@@ -6151,6 +6151,127 @@ mod ui_tests {
         shot(&mut h, "settings_contents_about");
     }
 
+    /// A module's coursework table is wider than a card on a 1080p screen
+    /// at 125%: the list of cards goes beside it, not over it.
+    #[test]
+    fn settings_contents_clear_of_a_wide_card() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        session(&mut h).view = View::Settings;
+        h.set_size(egui::vec2(1920.0, 1080.0));
+        h.run_steps(3);
+        h.get_all_by_label_contains("MEC526 – Research Methods").next().unwrap().click();
+        h.run_steps(3);
+        for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1536.0, 864.0), egui::vec2(1280.0, 720.0), egui::vec2(1150.0, 720.0)] {
+            h.set_size(size);
+            h.event(egui::Event::PointerGone);
+            h.run_steps(4);
+            h.get_all_by_label("Resolves to").next().expect("the coursework table is open").scroll_to_me();
+            h.run_steps(6);
+            let Some(list) = h.query(By::new().label("Academic year").role(AkRole::Link)).map(|n| n.rect()) else {
+                shot(&mut h, &format!("settings_wide_card_{}", size.x));
+                continue;
+            };
+            let page = h
+                .root()
+                .children_recursive()
+                .filter(|n| {
+                    matches!(n.accesskit_node().role(), AkRole::Button | AkRole::TextInput | AkRole::ComboBox | AkRole::CheckBox | AkRole::Label)
+                })
+                .map(|n| n.rect())
+                .filter(|r| r.left() < list.left() - 8.0 && r.width() < 600.0)
+                .fold(0.0, |right, r| r.right().max(right));
+            assert!(list.left() > page, "at {size:?} the list ({list:?}) is clear of the cards (to {page})");
+            shot(&mut h, &format!("settings_wide_card_{}", size.x));
+        }
+    }
+
+    /// Whatever the room beside the details panel, the dashboard's header
+    /// keeps one layout: its buttons used to go under the title and back on
+    /// alternate frames at some widths, and couldn't be clicked.
+    #[test]
+    fn page_header_holds_still() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        let today = widgets::today();
+        {
+            let s = session(&mut h);
+            s.db.settings.sem1_start = Some(today - Days::days(30));
+            s.db.students.extend(demo_students(today));
+            s.selected = s.db.students.first().map(|s| s.id);
+        }
+        let button = |h: &Harness<'_, SupervisorApp>| h.get_by_label_contains("Export calendar").rect();
+        for width in (1100..1700).step_by(3) {
+            h.set_size(egui::vec2(width as f32, 860.0));
+            h.run_steps(3);
+            let before = button(&h);
+            h.run_steps(1);
+            assert_eq!(button(&h), before, "at {width} wide");
+        }
+    }
+
+    /// A student's coursework deadline set to the module's own is no
+    /// extension: the Extension column offers "Set date" as for no date.
+    #[test]
+    fn an_extension_on_the_deadline_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        h.set_size(egui::vec2(1600.0, 1300.0));
+        let today = widgets::today();
+        let (id, cw, due) = {
+            let s = session(&mut h);
+            s.db.settings.sem1_start = Some(today - Days::days(30));
+            let module = s.db.settings.modules_for("BEng").next().unwrap();
+            let cw = &module.courseworks[1];
+            let due = s.db.settings.template_deadline(module, cw).unwrap();
+            let student = Student {
+                name: "Cara Deadline".into(),
+                fyp: Some(FypRecord { programme: "BEng".into(), ..Default::default() }),
+                ..Default::default()
+            };
+            let id = student.id;
+            s.db.students.push(student);
+            s.selected = Some(id);
+            (id, cw.id, due)
+        };
+        h.run_steps(4);
+        let set_date = |h: &Harness<'_, SupervisorApp>| h.query_all_by_label_contains("Set date").count();
+        let none = set_date(&h);
+        session(&mut h).db.students.iter_mut().find(|s| s.id == id).unwrap().fyp.as_mut().unwrap().coursework.insert(
+            cw,
+            CwStatus { deadline_override: Some(due), ..Default::default() },
+        );
+        h.run_steps(3);
+        assert_eq!(set_date(&h), none, "the deadline itself is shown as no extension");
+        // A real one is shown.
+        session(&mut h).db.students.iter_mut().find(|s| s.id == id).unwrap().fyp.as_mut().unwrap().coursework.insert(
+            cw,
+            CwStatus { deadline_override: Some(due + Days::days(7)), ..Default::default() },
+        );
+        h.run_steps(3);
+        assert_eq!(set_date(&h), none - 1);
+    }
+
+    /// The month's name doesn't move the buttons after it: clicking ▶ fast
+    /// never lands on Today.
+    #[test]
+    fn calendar_month_buttons_stay_put() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = create_and_unlock(&dir.path().join("data.svt"), false);
+        {
+            let s = session(&mut h);
+            s.view = View::Calendar;
+            s.calendar.layout = calendar::Layout::Month;
+        }
+        h.run_steps(3);
+        let today = h.get(By::new().label("Today").role(AkRole::Button)).rect();
+        for _ in 0..12 {
+            h.get(By::new().label(icons::CARET_RIGHT).role(AkRole::Button)).click();
+            h.run_steps(2);
+            assert_eq!(h.get(By::new().label("Today").role(AkRole::Button)).rect(), today);
+        }
+    }
+
     /// On a short window the sidebar's rows are tighter, its sections fold
     /// away (a folded one still shows the list that is open), and a list
     /// opened from the dashboard is scrolled into sight.

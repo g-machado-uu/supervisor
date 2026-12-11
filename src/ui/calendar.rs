@@ -341,7 +341,17 @@ pub fn show(
                 if ui.button(icons::CARET_LEFT).on_hover_text("Previous month").clicked() {
                     st.month = st.month - Months::new(1);
                 }
-                ui.label(theme::serif(st.month.format("%B %Y").to_string(), 20.0));
+                // As wide as the longest month of any year, so the buttons
+                // after it stay put while the months are gone through.
+                let title = |text: String| egui::WidgetText::from(theme::serif(text, 20.0));
+                let size = |text: String| {
+                    title(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size()
+                };
+                let widest = |texts: &mut dyn Iterator<Item = String>| texts.map(|t| size(t).x).fold(0.0, f32::max);
+                let names = widest(&mut (1..=12).filter_map(|n| st.month.with_month(n)).map(|m| m.format("%B ").to_string()));
+                let years = widest(&mut (0..10).map(|d| d.to_string().repeat(4)));
+                let height = size(st.month.format("%B %Y").to_string()).y;
+                ui.add_sized([(names + years + 2.0).ceil(), height], egui::Label::new(title(st.month.format("%B %Y").to_string())));
                 if ui.button(icons::CARET_RIGHT).on_hover_text("Next month").clicked() {
                     st.month = st.month + Months::new(1);
                 }

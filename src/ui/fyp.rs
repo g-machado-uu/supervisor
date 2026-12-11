@@ -113,7 +113,7 @@ pub fn show(ui: &mut Ui, fyp: &mut FypRecord, settings: &Settings, timetable: &T
                                     ui.label(RichText::new("TBC").color(theme::muted(ui)));
                                 }
                             }
-                            widgets::opt_date(ui, ("ext", cw.id), &mut status.deadline_override);
+                            widgets::extension_date(ui, ("ext", cw.id), &mut status.deadline_override, settings.template_deadline(module, cw));
                             ui.horizontal(|ui| {
                                 if ui.checkbox(&mut status.submitted, "").changed()
                                     && status.submitted

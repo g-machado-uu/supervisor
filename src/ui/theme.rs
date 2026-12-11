@@ -489,8 +489,11 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(
     let title_width = ui.fonts_mut(|f| {
         f.layout_no_wrap(title.to_string(), TextStyle::Heading.resolve(ui.style()), Color32::WHITE).size().x
     });
+    // Measured as beside the title, with the space after the last button:
+    // measured two ways, a width between the two would switch the layout
+    // from one frame to the next, and the buttons couldn't be clicked.
     let measure = |ui: &mut Ui, right: Box<dyn FnOnce(&mut Ui) + '_>| {
-        let width = ui.horizontal(|ui| right(ui)).response.rect.width();
+        let width = ui.horizontal(|ui| right(ui)).response.rect.width() + ui.spacing().item_spacing.x;
         ui.data_mut(|d| d.insert_temp(buttons_id, width));
     };
     if buttons > 0.0 && ui.available_width() < title_width + buttons + 24.0 {
