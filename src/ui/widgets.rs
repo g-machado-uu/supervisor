@@ -5,7 +5,7 @@ use egui::AsIdSalt;
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, Timelike};
 use egui::{RichText, Ui};
 
-use crate::model::{Meeting, Platform, Repeat, ReplyStatus, Settings, Timetable, TriState, contact_date_problem, reply_date_problem};
+use crate::model::{Meeting, Platform, Repeat, ReplyStatus, Settings, Span, Timetable, TriState, contact_date_problem, reply_date_problem};
 use crate::ui::{icons, theme};
 
 pub fn today() -> NaiveDate {
@@ -509,11 +509,11 @@ fn clash_warning(ui: &mut Ui, text: String) {
 }
 
 /// `clash_alert` for a meeting: a repeating one is checked in every week still to come.
-fn meeting_clash_alert(ui: &mut Ui, m: &Meeting, settings: &Settings, timetable: &Timetable) {
+fn meeting_clash_alert(ui: &mut Ui, m: &Meeting, span: Span, settings: &Settings, timetable: &Timetable) {
     if m.time.is_none() && !m.held {
         clash_alert(ui, settings, timetable, m.date, None);
     }
-    let clashes = timetable.meeting_clashes(m, settings, today());
+    let clashes = timetable.meeting_clashes(m, span, settings, today());
     let Some(first) = clashes.first() else { return };
     let when = format!("busy {} on {}", first.block.label(), first.date.format("%a %d %b"));
     clash_warning(ui, match clashes.len() {
@@ -531,6 +531,7 @@ pub fn meetings_editor(
     salt: impl AsIdSalt,
     meetings: &mut Vec<Meeting>,
     first_label: Option<&str>,
+    span: Span,
     settings: &Settings,
     timetable: &Timetable,
 ) -> Option<Share> {
@@ -592,7 +593,7 @@ pub fn meetings_editor(
                             });
                             ui.data_mut(|d| d.insert_temp(width_id, row.response.rect.width()));
                         });
-                        meeting_clash_alert(ui, m, settings, timetable);
+                        meeting_clash_alert(ui, m, span, settings, timetable);
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut m.online, format!("{} Online", icons::DESKTOP));
                             if m.online {
@@ -621,10 +622,10 @@ pub fn meetings_editor(
                                 );
                             }
                         }
-                        repeat_editor(ui, m, settings, timetable);
+                        repeat_editor(ui, m, span, settings, timetable);
                         notes(ui, &mut m.notes, "Meeting notes…");
                     });
-                replan(ui, m, before, settings);
+                replan(ui, m, before, span, settings);
             });
         }
         if let Some(i) = remove {
@@ -645,7 +646,7 @@ pub fn meetings_editor(
 /// After the first date, interval or end of a repeating meeting changed
 /// (from `before`): the change is made at once, unless it would lose weeks
 /// with something recorded, which is asked first.
-fn replan(ui: &Ui, m: &mut Meeting, before: Option<Meeting>, settings: &Settings) {
+fn replan(ui: &Ui, m: &mut Meeting, before: Option<Meeting>, span: Span, settings: &Settings) {
     let mut request = None;
     if let Some(before) = before
         && plan_of(&before) != plan_of(m)
@@ -670,11 +671,11 @@ fn replan(ui: &Ui, m: &mut Meeting, before: Option<Meeting>, settings: &Settings
     }
     let id = egui::Id::unique(("replan-meeting", m.id));
     let ask = |changed: &Meeting| {
-        let lost = m.records_lost(changed, settings);
+        let lost = m.records_lost(changed, settings, span);
         weeks_lost_ask(&lost, "Change the meeting's weeks?", "Change", "With this change,")
     };
     if let Some(changed) = confirmed(ui, id, request, ask) {
-        m.replan(changed, settings);
+        m.replan(changed, settings, span);
     }
 }
 
@@ -687,8 +688,8 @@ fn every_label(weeks: u8) -> String {
 }
 
 /// The "Repeats" controls and, for a repeating meeting, its list of weeks.
-fn repeat_editor(ui: &mut Ui, m: &mut Meeting, settings: &Settings, timetable: &Timetable) {
-    let default_end = m.date.and_then(|d| settings.default_repeat_end(d));
+fn repeat_editor(ui: &mut Ui, m: &mut Meeting, span: Span, settings: &Settings, timetable: &Timetable) {
+    let default_end = m.date.and_then(|d| settings.default_repeat_end(d, span));
     let teaching_end = default_end.as_ref().map(|(end, _)| *end);
     let end_name = default_end.map_or_else(|| "end of teaching".to_string(), |(_, name)| name);
     let mut stop = false;
@@ -763,15 +764,15 @@ fn repeat_editor(ui: &mut Ui, m: &mut Meeting, settings: &Settings, timetable: &
         );
         return;
     }
-    if m.repeat_end(settings).is_none() {
+    if m.repeat_end(settings, span).is_none() {
         ui.colored_label(
             theme::fg(ui, theme::AMBER),
             format!("{} Set the semester dates in Settings (or an end date) – only the first week is planned.", icons::WARNING),
         );
     }
 
-    let weeks = m.occurrences(settings);
-    let clashes = timetable.meeting_clashes(m, settings, today());
+    let weeks = m.occurrences(settings, span);
+    let clashes = timetable.meeting_clashes(m, span, settings, today());
     let cancelled = weeks.iter().filter(|o| o.cancelled).count();
     let held = weeks.iter().filter(|o| o.held).count();
     let mut header = format!("Weeks ({}", weeks.len());

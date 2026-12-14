@@ -8,6 +8,7 @@ use egui::{RichText, Ui};
 use uuid::Uuid;
 
 use crate::model::{
+    Span,
     CustomStep, DefenceOutcome, FeeStatus, Funder, Lead, LeadUnit, Milestone, PhdRecord, PhdStep,
     ResearchDegree, ResearchStatus, Settings, StudyMode, Timetable, VisaType, VivaOutcome,
 };
@@ -162,7 +163,7 @@ pub fn show(ui: &mut Ui, p: &mut PhdRecord, settings: &Settings, timetable: &Tim
 
     ui.add_space(10.0);
     let meetings = theme::section(ui, "Supervision meetings", |ui| {
-        widgets::meetings_editor(ui, "phd-meetings", &mut p.meetings, None, settings, timetable)
+        widgets::meetings_editor(ui, "phd-meetings", &mut p.meetings, None, Span::PastTeaching, settings, timetable)
     });
     if let Some(share) = meetings.flatten() {
         invite = Some(share);

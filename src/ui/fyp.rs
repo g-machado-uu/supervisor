@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use egui::{RichText, Ui};
 use uuid::Uuid;
 
-use crate::model::{CourseworkTemplate, CwStatus, FypRecord, MARK_TOLERANCE, Markers, ReplyStatus, Settings, Timetable, fmt_mark};
+use crate::model::{CourseworkTemplate, CwStatus, FypRecord, MARK_TOLERANCE, Markers, ReplyStatus, Settings, Span, Timetable, fmt_mark};
 use crate::ui::student_form::{Shown, hidden_value};
 use crate::ui::{icons, theme, widgets};
 
@@ -193,7 +193,7 @@ pub fn show(ui: &mut Ui, fyp: &mut FypRecord, settings: &Settings, timetable: &T
 
     ui.add_space(10.0);
     theme::section(ui, "Meetings", |ui| {
-        widgets::meetings_editor(ui, "fyp-meetings", &mut fyp.meetings, None, settings, timetable)
+        widgets::meetings_editor(ui, "fyp-meetings", &mut fyp.meetings, None, Span::Teaching, settings, timetable)
     })
     .flatten()
 }

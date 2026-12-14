@@ -1,0 +1,78 @@
+\chapter{My Teaching}\label{ch:teaching}
+\begin{chapterabstract}
+Besides supervising, academic staff teach modules whose coursework and exams they must mark in good
+time. This chapter describes \ui{My Teaching}, where those modules are kept, how the date by which
+marks and feedback are due is worked out, and how the marking is followed until it is returned.
+\end{chapterabstract}
+
+\section{Modules and their assessments}
+
+\ui{My Teaching} sits under \ui{Calendar} in the sidebar. Each module taught has a card of its own,
+headed by its code and name, with its semester and the number of courseworks and exams
+(Figure~\ref{fig:teaching}). \ui{Add module}, at the top right of the page, adds a module and opens
+its card for editing; \ui{Edit} opens any card again, and \ui{Done} closes it.
+
+While a card is open, it holds the code, name, semester and notes of the module, followed by its
+coursework and exams (Figure~\ref{fig:teachingedit}). Each assessment has a kind (coursework or
+exam), a title, its deadline or the day of the exam, a weight, when its marks and feedback are due,
+and, optionally, the number of scripts to be marked. \ui{+ Coursework} and \ui{+ Exam} add one, and
+\ui{Sort by date} puts them in order of their dates. \ui{Remove module} asks before removing a
+module with anything recorded in it.
+\sidenote[Separate from Settings]{The modules in \ui{Settings}\sep\ui{Modules \& coursework} are the
+project modules of the students supervised. Those in \ui{My Teaching} are the modules the user
+teaches, and are kept apart from them.}
+
+\begin{widefigure}[tbp]
+\screen{72_teaching.png}
+\caption{\ui{My Teaching}: the marking due across all modules above, and below it a card for each
+module, showing when the marks of each assessment are due and how far the marking has gone.}
+\label{fig:teaching}
+\end{widefigure}
+
+\section{When marks and feedback are due}
+
+By the regulations, marks and feedback are due \emph{20 working days} after the deadline, or after
+the exam. Supervisor counts the working days for itself:
+\begin{itemize}
+\item weekends do not count, nor do the days of any \emph{vacation} in \ui{Settings}\sep\ui{Academic
+year}\sep\ui{Holidays}, such as Christmas or Easter;
+\item a week of \emph{no lectures}, such as a revision or reading week, is a working week, and
+counts;
+\item a deadline that falls on a weekend, or in a vacation, counts from the next working day.
+\end{itemize}
+Thus coursework due on Friday 4~December, with the Christmas vacation running from 14~December to
+1~January, has its marks due on Friday 22~January: five working days before the vacation and fifteen
+after it. The number of working days can be changed for an assessment, and a date may be given
+instead, for example that of an exam board; the small calendar button beside the working days sets
+one, and clearing it returns to the working days.
+
+The same rule now applies to the coursework of project students: in \ui{Settings}\sep\ui{Modules
+\& coursework}, \ui{Marks due} is given in working days after the deadline, 20 unless changed, or as
+a date (Chapter~\ref{ch:marking}).
+
+\begin{widefigure}[tbp]
+\screen{71_teaching_editing.png}
+\caption{A module open for editing. The marks of each assessment are due 20 working days after its
+date unless changed; the date they come to is shown beside them.}
+\label{fig:teachingedit}
+\end{widefigure}
+
+\section{Following the marking}
+
+In each card, every assessment shows its date, its weight, when its marks are due and where its
+marking stands: \emph{marking from} the deadline while the work is still to come, then the working
+days left, \emph{due today}, and \emph{overdue} once the day has passed. Where the number of
+scripts is known, the count marked so far can be kept up to date beside it, with a bar showing the
+progress. \ui{Returned} is ticked once the marks and feedback are back with the students, which
+ends the reminders.
+
+Above the cards, \ui{Marks and feedback due} lists the marking still to do across all modules, the
+soonest due first; a row leads to its module. The number of assessments being marked now is shown
+beside \ui{My Teaching} in the sidebar.
+
+Marking due within the reminder period of \ui{Settings}\sep\ui{Marking deadlines} (three days unless
+changed), or overdue, appears under \ui{Needs attention} on the dashboard, and a click there opens
+\ui{My Teaching}. The calendar shows each deadline, exam and day on which marks are due under the
+filter \ui{Teaching}, and they are exported with the other items. When a new academic year begins,
+the modules are kept: their dates move on with the other fixed dates (Chapter~\ref{ch:newyear}), and
+the marking starts again.

@@ -10,6 +10,7 @@ use egui::{RichText, Ui};
 use uuid::Uuid;
 
 use crate::model::{
+    Span,
     BusyTime, Database, Event, EventDetails, EventKind, ImportTarget, ImportedEvent, Known, MeetingChange, MeetingRole,
     Period, Platform, Semester,
 };
@@ -41,6 +42,8 @@ pub struct CalendarState {
     pub reminders: bool,
     /// Imported events without a student.
     pub other: bool,
+    /// Deadlines, exams and marking of the modules I teach.
+    pub teaching: bool,
     /// Show when students are busy. Off whenever the app opens, as it can
     /// crowd the calendar.
     pub timetables: bool,
@@ -108,7 +111,7 @@ struct Editing {
 /// The list's range, the kinds shown, the first day of the week, whose busy
 /// times show, the width, and the events (a new list after every edit, so its
 /// address and length change).
-type ListKey = (Range, [bool; 7], Option<Uuid>, u32, usize, usize);
+type ListKey = (Range, [bool; 8], Option<Uuid>, u32, usize, usize);
 
 /// What is carried while an item is dragged in the month grid.
 struct Dragged(Event);
@@ -124,6 +127,7 @@ impl Default for CalendarState {
             deadlines: true,
             reminders: true,
             other: true,
+            teaching: true,
             timetables: false,
             timetable_of: None,
             selected: HashSet::new(),
@@ -148,6 +152,8 @@ impl CalendarState {
 pub enum CalAction {
     None,
     Open(Uuid),
+    /// Go to My Teaching.
+    Teaching,
     /// Export these event UIDs.
     Export(HashSet<String>),
     /// Mark a meeting held or not, postpone it, or cancel or restore a week.
@@ -190,6 +196,7 @@ fn shown(db: &Database, st: &CalendarState, e: &Event, today: NaiveDate) -> bool
         EventKind::Deadline => st.deadlines,
         EventKind::Reminder => st.reminders,
         EventKind::Other => st.other,
+        EventKind::Teaching => st.teaching,
     };
     kind && in_range(db, st, e.date, today)
 }
@@ -382,6 +389,10 @@ pub fn show(
                 theme::toggle_pill(ui, &mut st.visits, icons::BUILDINGS, "Visits", theme::AMBER);
                 theme::toggle_pill(ui, &mut st.deadlines, icons::PUSH_PIN, "Deadlines", theme::RED);
                 theme::toggle_pill(ui, &mut st.reminders, icons::BELL, "Reminders", theme::GREY);
+                if !db.teaching.is_empty() {
+                    theme::toggle_pill(ui, &mut st.teaching, icons::CHALKBOARD_TEACHER, "Teaching", theme::BRASS)
+                        .on_hover_text("Deadlines, exams and marking of the modules in My Teaching");
+                }
                 if !db.entries.is_empty() {
                     theme::toggle_pill(ui, &mut st.other, icons::CALENDAR_BLANK, "Other", theme::GREY)
                         .on_hover_text("Imported events that aren't linked to a student");
@@ -394,7 +405,7 @@ pub fn show(
 
     match st.layout {
         Layout::List => {
-            let kinds = [st.meetings, st.visits, st.deadlines, st.reminders, st.other, st.timetables, db.settings.week_starts_sunday];
+            let kinds = [st.meetings, st.visits, st.deadlines, st.reminders, st.other, st.teaching, st.timetables, db.settings.week_starts_sunday];
             let key = (st.range, kinds, only, ui.available_width() as u32, all.as_ptr() as usize, all.len());
             if st.heights_for != Some(key) {
                 st.heights_for = Some(key);
@@ -505,6 +516,10 @@ fn item_menu(ui: &mut Ui, db: &Database, e: &Event, st: &mut CalendarState, now:
     }
     if !e.student_id.is_nil() && ui.button(format!("{} Open student", icons::STUDENT)).clicked() {
         *action = CalAction::Open(e.student_id);
+        ui.close();
+    }
+    if e.kind == EventKind::Teaching && ui.button(format!("{} Open My Teaching", icons::CHALKBOARD_TEACHER)).clicked() {
+        *action = CalAction::Teaching;
         ui.close();
     }
 }
@@ -892,12 +907,15 @@ fn row(ui: &mut Ui, db: &Database, e: &Event, st: &mut CalendarState, now: Naive
                 title = title.color(theme::muted(ui));
             }
             let has_student = !e.student_id.is_nil();
+            let teaching = e.kind == EventKind::Teaching;
             let hover = if has_student {
                 "Open student · right-click for more"
+            } else if teaching {
+                "Open My Teaching"
             } else {
                 "Right-click to edit or delete"
             };
-            let cursor = if has_student {
+            let cursor = if has_student || teaching {
                 egui::CursorIcon::PointingHand
             } else {
                 egui::CursorIcon::Default
@@ -908,6 +926,8 @@ fn row(ui: &mut Ui, db: &Database, e: &Event, st: &mut CalendarState, now: Naive
                 .on_hover_text(hover);
             if title.clicked() && has_student {
                 *action = CalAction::Open(e.student_id);
+            } else if title.clicked() && teaching {
+                *action = CalAction::Teaching;
             }
             title.context_menu(|ui| item_menu(ui, db, e, st, now, action));
             if e.series.is_some() {
@@ -922,6 +942,8 @@ fn row(ui: &mut Ui, db: &Database, e: &Event, st: &mut CalendarState, now: Naive
             if e.done && !e.cancelled {
                 let text = if e.kind == EventKind::Deadline {
                     "submitted"
+                } else if teaching {
+                    "marked"
                 } else {
                     "done"
                 };
@@ -975,7 +997,7 @@ fn cell_text(db: &Database, st: &CalendarState, e: &Event) -> String {
     let what = match e.kind {
         _ if st.private => st.title(e).to_string(),
         EventKind::Deadline | EventKind::Reminder => e.title.split(" – ").next().unwrap_or(&e.title).to_string(),
-        EventKind::Other => e.title.clone(),
+        EventKind::Other | EventKind::Teaching => e.title.clone(),
         _ => db
             .student(e.student_id)
             .map(|s| {
@@ -1240,6 +1262,8 @@ fn pill(ui: &mut Ui, db: &Database, st: &mut CalendarState, e: &Event, now: Naiv
     }
     if resp.double_clicked() && !e.student_id.is_nil() {
         *action = CalAction::Open(e.student_id);
+    } else if resp.double_clicked() && e.kind == EventKind::Teaching {
+        *action = CalAction::Teaching;
     }
     resp.context_menu(|ui| item_menu(ui, db, e, st, now, action));
 }
@@ -1279,7 +1303,8 @@ impl ImportDialog {
             .map(|event| {
                 let known = db.known_import(&event.uid);
                 let student = db.suggest_student(&event);
-                let last = event.meeting.repeat_end(&db.settings).or(event.meeting.date);
+                // Whoever it goes to, it is past only once its longest span has passed.
+                let last = event.meeting.repeat_end(&db.settings, Span::PastTeaching).or(event.meeting.date);
                 let past = last.is_some_and(|d| d < today);
                 ImportRow {
                     take: known.is_none() && student.is_some() && !past,

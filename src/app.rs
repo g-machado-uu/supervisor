@@ -236,6 +236,7 @@ impl Default for PanelFit {
 enum View {
     Dashboard,
     Calendar,
+    Teaching,
     List(Category),
     Settings,
 }
@@ -856,7 +857,8 @@ impl Session {
             self.selected = None;
         }
         self.sidebar(ui, &mut lock, &mut save_now);
-        if self.view != View::Settings && self.selected.is_some() {
+        // My Teaching and Settings have nothing to do with a student.
+        if !matches!(self.view, View::Settings | View::Teaching) && self.selected.is_some() {
             self.detail_panel(ui);
         }
         egui::CentralPanel::default()
@@ -1091,7 +1093,7 @@ impl Session {
                 };
                 // Rows are tighter when the window is too short for them all.
                 let height = |row: f32, heading: f32| {
-                    let rows = 3 + sections.iter().map(|(name, items)| shown(name, items)).sum::<usize>();
+                    let rows = 4 + sections.iter().map(|(name, items)| shown(name, items)).sum::<usize>();
                     rows as f32 * (row + 3.0) + sections.len() as f32 * (heading + 3.0) + 18.0 + 10.0
                 };
                 let compact = height(32.0, 30.0) > ui.available_height() - BOTTOM;
@@ -1118,6 +1120,12 @@ impl Session {
                 };
                 nav(ui, View::Dashboard, icons::HOUSE, "Dashboard", None);
                 nav(ui, View::Calendar, icons::CALENDAR_DOTS, "Calendar", None);
+                // Marking to do now: due soon or overdue.
+                let to_mark = crate::teaching::still_to_mark(&self.db.teaching, &self.db.settings, widgets::today())
+                    .iter()
+                    .filter(|i| matches!(i.state, crate::teaching::MarkingState::Marking { .. } | crate::teaching::MarkingState::Overdue { .. }))
+                    .count();
+                nav(ui, View::Teaching, icons::CHALKBOARD_TEACHER, "My Teaching", (to_mark > 0).then_some(to_mark));
                 // The lists scroll when the window is too short for them, so the
                 // buttons at the bottom always show.
                 let lists_height = (ui.available_height() - BOTTOM).max(120.0);
@@ -1381,6 +1389,7 @@ impl Session {
                         }
                     }
                     DashAction::Goto(cat) => self.view = View::List(cat),
+                    DashAction::Teaching => self.view = View::Teaching,
                     DashAction::ExportIcs => self.export_ics(ui),
                     DashAction::Month(month) => {
                         self.calendar.layout = calendar::Layout::Month;
@@ -1398,6 +1407,7 @@ impl Session {
                 match action {
                     CalAction::None => {}
                     CalAction::Open(id) => self.selected = Some(id),
+                    CalAction::Teaching => self.view = View::Teaching,
                     CalAction::Export(uids) => self.export_selected(ui, &uids),
                     CalAction::Change(event, change) => {
                         if self.db.change_meeting(&event, change) {
@@ -1488,6 +1498,9 @@ impl Session {
                     self.new_student =
                         Some(NewStudent::for_category(Some(&cat), &self.db.settings));
                 }
+            }
+            View::Teaching => {
+                crate::ui::teaching::show(ui, &self.db.settings, &mut self.db.teaching);
             }
             View::Settings => {
                 let path = self.vault.path().display().to_string();
@@ -3208,8 +3221,121 @@ mod ui_tests {
         h.run_steps(3);
         h.get_by_label("MEC526 – Research Methods and Management (Semester 1)").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Weeks after the deadline").is_some());
+        assert!(h.query_by_label("Working days after the deadline").is_some());
         shot(&mut h, "32_settings");
+    }
+
+    #[test]
+    fn my_teaching_keeps_track_of_when_marks_are_due() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.svt");
+        let mut h = create_and_unlock(&path, false);
+        let today = widgets::today();
+        h.get_by_label("My Teaching").click();
+        h.run_steps(3);
+        assert!(session(&mut h).view == View::Teaching);
+        assert!(h.query_by_label("No modules yet").is_some());
+        shot(&mut h, "70_teaching_empty");
+
+        // A module, opened for editing, with a coursework and an exam.
+        h.get_all_by_label_contains("Add module").next().unwrap().click();
+        h.run_steps(3);
+        assert_eq!(session(&mut h).db.teaching.len(), 1);
+        h.get_by_label(&format!("{} Coursework", icons::PLUS)).click();
+        h.run_steps(2);
+        h.get_by_label(&format!("{} Exam", icons::PLUS)).click();
+        h.run_steps(3);
+        // The coursework was handed in a week ago; the exam is a week ahead.
+        {
+            let m = &mut session(&mut h).db.teaching[0];
+            m.code = "EEE123".into();
+            m.name = "Signals and Systems".into();
+            assert_eq!(m.assessments.len(), 2);
+            m.assessments[0].title = "Lab report".into();
+            m.assessments[0].date = Some(today - Days::days(7));
+            m.assessments[0].weight = Some(30);
+            m.assessments[0].scripts = Some(48);
+            m.assessments[0].marked = 12;
+            m.assessments[1].date = Some(today + Days::days(7));
+            m.assessments[1].weight = Some(70);
+        }
+        h.run_steps(3);
+        assert!(h.query_by_label("Marks and feedback due").is_some(), "editing");
+        shot(&mut h, "71_teaching_editing");
+        h.get_by_label(&format!("{}  Done", icons::CHECK)).click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Marks and feedback due").is_none());
+        let db = &session(&mut h).db;
+        let due = db.teaching[0].assessments[0].marks_due(&db.settings).unwrap();
+        assert_eq!(due, crate::model::working_days_after(&[], today - Days::days(7), 20));
+        assert!(h.query_by_label_contains("MARKS AND FEEDBACK DUE · 1 TO MARK NOW").is_some());
+        assert_eq!(h.query_all_by_label_contains("working days left").count(), 2, "in the list and the card");
+        shot(&mut h, "72_teaching");
+
+        // Returned: nothing left to mark now.
+        h.get_all_by_label("Returned").next().unwrap().click();
+        h.run_steps(3);
+        assert!(session(&mut h).db.teaching[0].assessments[0].done);
+        assert!(h.query_by_label_contains("TO MARK NOW").is_none());
+
+        // Overdue marking shows on the dashboard, and leads back here.
+        session(&mut h).db.teaching[0].assessments[0].done = false;
+        session(&mut h).db.teaching[0].assessments[0].date = Some(today - Days::days(60));
+        session(&mut h).view = View::Dashboard;
+        h.run_steps(3);
+        h.get_by_label_contains("EEE123 Lab report: marks and feedback overdue").click();
+        h.run_steps(3);
+        assert!(session(&mut h).view == View::Teaching);
+
+        // Removing a module with something recorded asks first.
+        h.get_by_label(&format!("{}  Edit", icons::PENCIL_SIMPLE)).click();
+        h.run_steps(3);
+        h.get_by_label(&format!("{} Remove module", icons::TRASH)).click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Remove this module?").is_some());
+        h.get_by_label("Remove").click();
+        h.run_steps(3);
+        assert!(session(&mut h).db.teaching.is_empty());
+    }
+
+    #[test]
+    fn holidays_can_be_moved_and_put_in_order_of_date() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.svt");
+        let mut h = create_and_unlock(&path, false);
+        let d = |m, day| NaiveDate::from_ymd_opt(2027, m, day).unwrap();
+        let holiday = |name: &str, from, to, kind| Break { name: name.into(), start: Some(from), end: Some(to), kind, ..Default::default() };
+        {
+            let s = &mut session(&mut h).db.settings;
+            s.sem1_start = Some(NaiveDate::from_ymd_opt(2026, 9, 21).unwrap());
+            s.breaks = vec![
+                holiday("Revision week", d(5, 4), d(5, 7), BreakKind::NoLectures),
+                holiday("Easter vacation", d(3, 22), d(4, 2), BreakKind::Vacation),
+                Break { name: "Bank holiday".into(), ..Default::default() },
+                holiday("Christmas vacation", NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(), d(1, 1), BreakKind::Vacation),
+            ];
+        }
+        session(&mut h).view = View::Settings;
+        h.set_size(egui::vec2(1360.0, 1400.0));
+        h.run_steps(3);
+        let names = |h: &mut Harness<'_, SupervisorApp>| -> Vec<String> {
+            session(h).db.settings.breaks.iter().map(|b| b.name.clone()).collect()
+        };
+        shot(&mut h, "73_holidays_out_of_order");
+        h.get_by_label(&format!("{} Sort by date", icons::SORT_ASCENDING)).click();
+        h.run_steps(3);
+        assert_eq!(names(&mut h), ["Christmas vacation", "Easter vacation", "Revision week", "Bank holiday"], "undated last");
+        assert!(h.get_by_label(&format!("{} Sort by date", icons::SORT_ASCENDING)).accesskit_node().is_disabled(), "already in order");
+        // The bank holiday moved up one, by hand.
+        h.get_all_by_label(icons::CARET_UP).last().unwrap().click();
+        h.run_steps(3);
+        assert_eq!(names(&mut h), ["Christmas vacation", "Easter vacation", "Bank holiday", "Revision week"]);
+        shot(&mut h, "74_holidays_in_order");
+        h.get_by_label("MEC526 – Research Methods and Management (Semester 1)").click();
+        h.run_steps(3);
+        h.get_by_label("Working days after the deadline").scroll_to_me();
+        h.run_steps(6);
+        shot(&mut h, "75_settings_marks_due");
     }
 
     #[test]
@@ -4005,7 +4131,7 @@ mod ui_tests {
         h.get_by_label("Cancel this week").click();
         h.run_steps(2);
         assert!(bob_meeting(&mut h).occurrence(week).cancelled);
-        assert_eq!(bob_meeting(&mut h).occurrences(&session(&mut h).db.settings).len(), 4);
+        assert_eq!(bob_meeting(&mut h).occurrences(&session(&mut h).db.settings, Span::Teaching).len(), 4);
 
         // Import: the event with Ana as a guest is ticked and becomes her meeting.
         let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:g1@google.com\r\nSUMMARY:Thesis chat\r\n\
@@ -4490,7 +4616,7 @@ mod ui_tests {
         let notes: Vec<String> = {
             let s = session(&mut h);
             let m = &s.db.student(id).unwrap().fyp.as_ref().unwrap().meetings[0];
-            m.occurrences(&s.db.settings).into_iter().map(|o| o.notes).collect()
+            m.occurrences(&s.db.settings, Span::Teaching).into_iter().map(|o| o.notes).collect()
         };
         assert_eq!(notes, ["Talked about the literature review", "Second week", ""]);
         // The start of the notes shows in the list.

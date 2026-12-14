@@ -306,9 +306,10 @@ fn push_details(out: &mut String, item: &CalItem, settings: &Settings, invite: b
         EventKind::Deadline => "Deadline",
         EventKind::Reminder => "Reminder",
         EventKind::Other => "Other",
+        EventKind::Teaching => "Teaching",
     };
     push_line(out, &format!("CATEGORIES:{category}"));
-    if matches!(e.kind, EventKind::Deadline | EventKind::Reminder) {
+    if matches!(e.kind, EventKind::Deadline | EventKind::Reminder | EventKind::Teaching) {
         push_line(out, "TRANSP:TRANSPARENT");
     }
     if invite {

@@ -12,6 +12,7 @@ mod pdf;
 mod perf_tests;
 mod sheet_import;
 mod storage;
+mod teaching;
 mod ui;
 
 fn main() -> eframe::Result {

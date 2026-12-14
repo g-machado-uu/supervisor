@@ -26,6 +26,8 @@ pub const RED: Color32 = Color32::from_rgb(0x9c, 0x4a, 0x52);
 pub const GREY: Color32 = Color32::from_rgb(0x8c, 0x7e, 0x71);
 /// Dusky mauve, between rosewood and taupe: PhD students.
 pub const PLUM: Color32 = Color32::from_rgb(0x7d, 0x5f, 0x84);
+/// Old brass, yellower than the peach: my teaching.
+pub const BRASS: Color32 = Color32::from_rgb(0x9c, 0x7f, 0x3a);
 
 /// The palette's accent: primary actions, project meetings, links.
 pub fn accent() -> Color32 {
@@ -280,6 +282,7 @@ pub fn kind_style(kind: EventKind) -> (&'static str, Color32) {
         EventKind::Deadline => (icons::PUSH_PIN, RED),
         EventKind::Reminder => (icons::BELL, GREY),
         EventKind::Other => (icons::CALENDAR_BLANK, GREY),
+        EventKind::Teaching => (icons::CHALKBOARD_TEACHER, BRASS),
     }
 }
 

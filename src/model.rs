@@ -179,9 +179,12 @@ pub struct CourseworkTemplate {
     pub markers: Markers,
     /// Share of the module mark, in percent, when known.
     pub weight: Option<u8>,
-    /// Marks are due this many weeks after the student's deadline.
-    pub mark_weeks: Option<u8>,
-    /// Marks are due on this date; takes precedence over `mark_weeks`. A
+    /// Marks and feedback are due this many working days after the
+    /// student's deadline (20 by the university's regulations). Older files
+    /// counted weeks (`mark_weeks`), which is no longer read: their
+    /// courseworks get the 20 working days.
+    pub mark_days: Option<u8>,
+    /// Marks are due on this date; takes precedence over `mark_days`. A
     /// student's extension moves it on by as many days.
     pub mark_by: Option<NaiveDate>,
 }
@@ -195,7 +198,7 @@ impl Default for CourseworkTemplate {
             deadline: None,
             markers: Markers::Both,
             weight: None,
-            mark_weeks: None,
+            mark_days: Some(MARKING_WORKING_DAYS),
             mark_by: None,
         }
     }
@@ -355,8 +358,9 @@ pub enum BreakKind {
     /// repeating meetings skip it (Christmas, Easter).
     #[default]
     Vacation,
-    /// No lectures, but meetings go on, and repeating meetings carry on
-    /// through it when it follows teaching (revision week, reading week).
+    /// No lectures, but meetings go on, and repeating research meetings
+    /// carry on through it when it follows teaching (revision week, reading
+    /// week); those of undergraduates stop when teaching ends.
     NoLectures,
 }
 
@@ -373,7 +377,7 @@ impl BreakKind {
     pub fn hint(self) -> &'static str {
         match self {
             BreakKind::Vacation => "No lectures or meetings: the teaching weeks stop counting, and repeating meetings skip it",
-            BreakKind::NoLectures => "No lectures, but you can still meet students: repeating meetings carry on through it",
+            BreakKind::NoLectures => "No lectures, but you can still meet students. Right after teaching (revision week), repeating research meetings carry on through it; project and advisee meetings stop when teaching ends",
         }
     }
 }
@@ -446,6 +450,38 @@ pub fn teaching_week_start(start: NaiveDate, breaks: &[Break], week: i64) -> Nai
     from
 }
 
+/// A day staff work: a weekday not in a vacation. A week without lectures
+/// (revision week, say) is a working week.
+pub fn is_working_day(breaks: &[Break], date: NaiveDate) -> bool {
+    date.weekday().num_days_from_monday() < 5 && !breaks.iter().any(|b| b.kind == BreakKind::Vacation && b.contains(date))
+}
+
+/// `date` if it is a working day, or else the next one.
+pub fn next_working_day(breaks: &[Break], date: NaiveDate) -> NaiveDate {
+    let mut day = date;
+    // Bounded, in case of a vacation set over years.
+    for _ in 0..3660 {
+        if is_working_day(breaks, day) {
+            return day;
+        }
+        day += Duration::days(1);
+    }
+    date
+}
+
+/// The day `days` working days after `deadline`: a deadline on a weekend or
+/// in a vacation counts from the next working day, and weekends and
+/// vacations are left out of the count. With the 20 working days of the
+/// regulations, a deadline on a Monday with no holiday in between gives the
+/// Monday four weeks on.
+pub fn working_days_after(breaks: &[Break], deadline: NaiveDate, days: u8) -> NaiveDate {
+    let mut day = next_working_day(breaks, deadline);
+    for _ in 0..days {
+        day = next_working_day(breaks, day + Duration::days(1));
+    }
+    day
+}
+
 /// What a date is in the academic year.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Period<'a> {
@@ -462,6 +498,10 @@ pub const PLACEMENT_MODULE: &str = "Placement";
 
 /// Days before marks are due that the dashboard starts to remind.
 pub const MARKING_REMINDER_DAYS: u32 = 3;
+
+/// Marks and feedback are due this many working days after the deadline,
+/// by the university's regulations.
+pub const MARKING_WORKING_DAYS: u8 = 20;
 
 /// Days before a placement visit is to be done by that the dashboard
 /// reminds you, while it isn't booked.
@@ -723,13 +763,17 @@ impl Settings {
     }
 
     /// When a repeating meeting starting on `start` stops unless told
-    /// otherwise, and what that is: the end of teaching, or of a week
-    /// without lectures right after it, or of the summer semester.
-    pub fn default_repeat_end(&self, start: NaiveDate) -> Option<(NaiveDate, String)> {
+    /// otherwise, and what that is: the end of teaching, or, for research
+    /// students (`Span::PastTeaching`), of a week without lectures right
+    /// after it; or the end of the summer semester.
+    pub fn default_repeat_end(&self, start: NaiveDate, span: Span) -> Option<(NaiveDate, String)> {
         if self.summer_week(start).is_some() {
             return Some((self.summer_end?, "end of the summer semester".into()));
         }
         let end = self.teaching_end(self.semester_of(start))?;
+        if span == Span::Teaching {
+            return Some((end, "end of teaching".into()));
+        }
         let after = self
             .breaks
             .iter()
@@ -806,7 +850,8 @@ impl Settings {
     }
 
     /// When marks for one student's coursework are due: the date set, moved
-    /// on by the student's extension, or so many weeks after their deadline.
+    /// on by the student's extension, or so many working days after their
+    /// deadline.
     pub fn marking_deadline(
         &self,
         module: &Module,
@@ -814,16 +859,35 @@ impl Settings {
         status: Option<&CwStatus>,
     ) -> Option<NaiveDate> {
         let due = self.effective_deadline(module, cw, status);
-        match (cw.mark_by, cw.mark_weeks) {
+        match (cw.mark_by, cw.mark_days) {
             (Some(date), _) => {
                 let extension = due
                     .zip(self.template_deadline(module, cw))
                     .map_or(Duration::zero(), |(due, planned)| (due - planned).max(Duration::zero()));
                 Some(date + extension)
             }
-            (None, Some(weeks)) => Some(due? + Duration::weeks(i64::from(weeks))),
+            (None, Some(days)) => Some(self.working_days_after(due?, days)),
             (None, None) => None,
         }
+    }
+
+    /// A day staff work: a weekday not in a vacation. A week without
+    /// lectures (revision week, say) is a working week.
+    pub fn is_working_day(&self, date: NaiveDate) -> bool {
+        is_working_day(&self.breaks, date)
+    }
+
+    /// The day `days` working days after `deadline` (see [`working_days_after`]).
+    pub fn working_days_after(&self, deadline: NaiveDate, days: u8) -> NaiveDate {
+        working_days_after(&self.breaks, deadline, days)
+    }
+
+    /// Working days from `from` to `to`, counting `to` but not `from`;
+    /// negative when `to` is earlier.
+    pub fn working_days_between(&self, from: NaiveDate, to: NaiveDate) -> i64 {
+        let (start, end, sign) = if to >= from { (from, to, 1) } else { (to, from, -1) };
+        let count = start.iter_days().skip(1).take_while(|d| *d <= end).filter(|d| self.is_working_day(*d)).count();
+        sign * count as i64
     }
 
     /// The modules placement students should be enrolled on.
@@ -1070,8 +1134,8 @@ impl Timetable {
 
     /// The weeks of `m` still to come that clash. Cancelled and held weeks
     /// can't be changed any more, so they don't count.
-    pub fn meeting_clashes(&self, m: &Meeting, settings: &Settings, today: NaiveDate) -> Vec<Clash> {
-        m.occurrences(settings)
+    pub fn meeting_clashes(&self, m: &Meeting, span: Span, settings: &Settings, today: NaiveDate) -> Vec<Clash> {
+        m.occurrences(settings, span)
             .into_iter()
             .filter(|o| !o.cancelled && !o.held && o.date() >= today)
             .filter_map(|o| {
@@ -1135,13 +1199,35 @@ impl Default for Meeting {
     }
 }
 
+/// How long a repeating meeting runs when it is given no end of its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Span {
+    /// Undergraduates (project students and advisees): the teaching weeks
+    /// of the semester only, and not a week without lectures after them.
+    Teaching,
+    /// Research students and imported events: on through a week without
+    /// lectures straight after teaching (revision week, say).
+    PastTeaching,
+}
+
+impl Span {
+    /// The span of the meetings shown as `kind` in the calendar.
+    pub fn of(kind: EventKind) -> Span {
+        match kind {
+            EventKind::FypMeeting | EventKind::AdviseeMeeting => Span::Teaching,
+            _ => Span::PastTeaching,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Repeat {
     /// 1 = weekly, 2 = fortnightly, …
     pub every_weeks: u8,
     /// Last possible date; `None` means the end of teaching of the semester
-    /// the meeting starts in (see [`Settings::default_repeat_end`]).
+    /// the meeting starts in, or later for some (see
+    /// [`Settings::default_repeat_end`]).
     pub until: Option<NaiveDate>,
     /// Weeks that differ from the plan, keyed by their planned date.
     pub exceptions: Vec<Occurrence>,
@@ -1213,18 +1299,18 @@ impl Meeting {
     }
 
     /// Last date a repeating meeting can fall on.
-    pub fn repeat_end(&self, settings: &Settings) -> Option<NaiveDate> {
+    pub fn repeat_end(&self, settings: &Settings, span: Span) -> Option<NaiveDate> {
         let repeat = self.repeat.as_ref()?;
         let start = self.date?;
         repeat
             .until
-            .or_else(|| settings.default_repeat_end(start).map(|(end, _)| end))
+            .or_else(|| settings.default_repeat_end(start, span).map(|(end, _)| end))
     }
 
     /// Every week of a repeating meeting with its changes, or the single
     /// meeting itself. Without a known end only the first week is listed.
     /// Weeks in a vacation are left out.
-    pub fn occurrences(&self, settings: &Settings) -> Vec<Occurrence> {
+    pub fn occurrences(&self, settings: &Settings, span: Span) -> Vec<Occurrence> {
         let Some(start) = self.date else {
             return Vec::new();
         };
@@ -1234,7 +1320,7 @@ impl Meeting {
                 ..Occurrence::planned(start)
             }];
         };
-        let end = self.repeat_end(settings).unwrap_or(start);
+        let end = self.repeat_end(settings, span).unwrap_or(start);
         let step = Duration::weeks(i64::from(repeat.every_weeks.max(1)));
         let mut out = Vec::new();
         let mut date = start;
@@ -1298,9 +1384,9 @@ impl Meeting {
 
     /// For each recorded week of a repeating meeting, whether it is one of
     /// the meeting's weeks (and so shown).
-    fn records_shown(&self, settings: &Settings) -> Vec<bool> {
+    fn records_shown(&self, settings: &Settings, span: Span) -> Vec<bool> {
         let Some(r) = &self.repeat else { return Vec::new() };
-        let weeks: HashSet<NaiveDate> = self.occurrences(settings).iter().map(|o| o.planned).collect();
+        let weeks: HashSet<NaiveDate> = self.occurrences(settings, span).iter().map(|o| o.planned).collect();
         r.exceptions.iter().map(|o| weeks.contains(&o.planned)).collect()
     }
 
@@ -1308,9 +1394,9 @@ impl Meeting {
     /// `changed` is this meeting planned differently (another first date
     /// from [`Meeting::with_start`], interval or end), so its recorded weeks
     /// are these, in the same order.
-    fn lost_in(&self, changed: &Meeting, settings: &Settings) -> Vec<bool> {
-        let after = changed.records_shown(settings);
-        self.records_shown(settings)
+    fn lost_in(&self, changed: &Meeting, settings: &Settings, span: Span) -> Vec<bool> {
+        let after = changed.records_shown(settings, span);
+        self.records_shown(settings, span)
             .into_iter()
             .enumerate()
             .map(|(i, shown)| shown && !after.get(i).copied().unwrap_or(false))
@@ -1319,11 +1405,11 @@ impl Meeting {
 
     /// The weeks with something recorded that planning the meeting as
     /// `changed` would lose, as they are now.
-    pub fn records_lost(&self, changed: &Meeting, settings: &Settings) -> Vec<Occurrence> {
+    pub fn records_lost(&self, changed: &Meeting, settings: &Settings, span: Span) -> Vec<Occurrence> {
         let Some(r) = &self.repeat else { return Vec::new() };
         r.exceptions
             .iter()
-            .zip(self.lost_in(changed, settings))
+            .zip(self.lost_in(changed, settings, span))
             .filter(|(_, lost)| *lost)
             .map(|(o, _)| o.clone())
             .collect()
@@ -1331,8 +1417,8 @@ impl Meeting {
 
     /// Plan the meeting as `changed`, deleting the records of the weeks it
     /// no longer has (see [`Meeting::records_lost`]).
-    pub fn replan(&mut self, mut changed: Meeting, settings: &Settings) {
-        let lost = self.lost_in(&changed, settings);
+    pub fn replan(&mut self, mut changed: Meeting, settings: &Settings, span: Span) {
+        let lost = self.lost_in(&changed, settings, span);
         if let Some(r) = &mut changed.repeat {
             let mut i = 0;
             r.exceptions.retain(|o| {
@@ -3114,6 +3200,15 @@ impl Student {
         fyp.chain(advisee).chain(phd)
     }
 
+    /// Every meeting, with how long it repeats by default.
+    pub fn meetings_spanned(&self) -> impl Iterator<Item = (Span, &Meeting)> {
+        let undergraduate = self.fyp.iter().flat_map(|f| &f.meetings).chain(
+            self.advisee.iter().flat_map(|a| a.s1.meetings.iter().chain(&a.s2.meetings)),
+        );
+        let phd = self.phd.iter().flat_map(|p| &p.meetings);
+        undergraduate.map(|m| (Span::Teaching, m)).chain(phd.map(|m| (Span::PastTeaching, m)))
+    }
+
     pub fn meetings_mut(&mut self) -> impl Iterator<Item = &mut Meeting> {
         let fyp = self.fyp.iter_mut().flat_map(|f| &mut f.meetings);
         let advisee = self
@@ -3363,6 +3458,9 @@ impl Database {
         if let Some(date) = s.placement_report_mark_by {
             out.push(FixedDate { label: "Placement reports: marks due".into(), date });
         }
+        for (label, date) in crate::teaching::fixed_dates(&self.teaching) {
+            out.push(FixedDate { label: format!("My Teaching, {label}"), date });
+        }
         out
     }
 
@@ -3411,6 +3509,7 @@ impl Database {
         }
         change(&mut s.msc_mark_by);
         change(&mut s.placement_report_mark_by);
+        crate::teaching::start_year(&mut self.teaching, fixed);
         done
     }
 }
@@ -3429,6 +3528,8 @@ pub struct Database {
     pub entries: Vec<CalEntry>,
     /// UIDs of imported calendar events the user chose not to import.
     pub ignored_imports: Vec<String>,
+    /// The modules I teach (My Teaching).
+    pub teaching: Vec<crate::teaching::TaughtModule>,
 }
 
 impl Default for Database {
@@ -3439,6 +3540,7 @@ impl Default for Database {
             students: Vec::new(),
             entries: Vec::new(),
             ignored_imports: Vec::new(),
+            teaching: Vec::new(),
         }
     }
 }
@@ -3565,6 +3667,8 @@ pub enum EventKind {
     Reminder,
     /// An imported event that isn't linked to a student.
     Other,
+    /// A deadline, exam or marking deadline of a module I teach.
+    Teaching,
 }
 
 /// A dated item derived from the records, used for the dashboard, the
@@ -3595,6 +3699,10 @@ impl Event {
     /// The title without the student's name, for privacy mode. Events
     /// without a student (from an imported calendar) are just "Event".
     pub fn anonymous_title(&self) -> &str {
+        if self.kind == EventKind::Teaching {
+            // Names no student.
+            return &self.title;
+        }
         if self.student_id.is_nil() {
             return "Event";
         }
@@ -3618,7 +3726,7 @@ impl Event {
     /// visits, the viva and imported events, but not the deadlines that
     /// come from the university's dates.
     pub fn editable(&self) -> bool {
-        !matches!(self.kind, EventKind::Deadline | EventKind::Reminder)
+        !matches!(self.kind, EventKind::Deadline | EventKind::Reminder | EventKind::Teaching)
     }
 
     /// Which placement visit (0 or 1) this is.
@@ -3707,7 +3815,7 @@ fn push_meeting(
     kind: EventKind,
     title: String,
 ) {
-    for occ in m.occurrences(settings) {
+    for occ in m.occurrences(settings, Span::of(kind)) {
         let (uid, series) = match m.repeat {
             Some(_) => (m.occurrence_uid(occ.planned), Some((m.uid(), occ.planned))),
             None => (m.uid(), None),
@@ -4187,10 +4295,12 @@ impl Database {
         out
     }
 
+    /// The events of no student: imported ones, and my teaching's.
     fn entry_events(&self, out: &mut Vec<Event>) {
         for x in &self.entries {
             push_meeting(out, &self.settings, Uuid::nil(), &x.meeting, EventKind::Other, x.title.clone());
         }
+        crate::teaching::events(&self.teaching, &self.settings, out);
     }
 
     fn student_events(&self, s: &Student, out: &mut Vec<Event>) {
@@ -4485,7 +4595,7 @@ impl Database {
     fn series_item(&self, uid: &str, week: Event, attendees: Vec<Attendee>) -> Option<CalItem> {
         let m = self.meetings_of(week.student_id).find(|m| m.uid() == uid)?;
         let repeat = m.repeat.as_ref()?;
-        let occurrences = m.occurrences(&self.settings);
+        let occurrences = m.occurrences(&self.settings, Span::of(week.kind));
         let last = occurrences.last()?.planned;
         let first = m.date?;
         let planned: HashSet<NaiveDate> = occurrences.iter().map(|o| o.planned).collect();
@@ -4723,6 +4833,7 @@ impl Database {
             }
         }
         let mut out = out.into_inner();
+        crate::teaching::attention(&self.teaching, &self.settings, today, &mut out);
         out.sort_by_key(|a| a.severity);
         out
     }
@@ -4896,7 +5007,7 @@ mod tests {
         let timetable = monday_lectures();
         let today = d(2026, 10, 12);
         let one_off = |date, time| Meeting { date: Some(date), time, ..Default::default() };
-        let clashes = |m: &Meeting| timetable.meeting_clashes(m, &settings, today);
+        let clashes = |m: &Meeting| timetable.meeting_clashes(m, Span::Teaching, &settings, today);
         assert_eq!(clashes(&one_off(d(2026, 10, 19), Some(t(10, 0)))).len(), 1);
         assert!(clashes(&one_off(d(2026, 10, 19), None)).is_empty(), "no time yet");
         assert!(clashes(&one_off(d(2026, 10, 5), Some(t(10, 0)))).is_empty(), "already past");
@@ -5078,27 +5189,56 @@ mod tests {
     }
 
     #[test]
-    fn marks_are_due_weeks_after_the_deadline_or_on_a_date_moved_by_an_extension() {
+    fn marks_are_due_20_working_days_after_the_deadline_or_on_a_date_moved_by_an_extension() {
         let settings = teaching();
         let module = settings.modules[0].clone();
         let mut cw = module.courseworks[0].clone(); // Week 8: 9 Nov
-        assert_eq!(settings.marking_deadline(&module, &cw, None), None, "not set");
-
-        cw.mark_weeks = Some(3);
-        assert_eq!(settings.marking_deadline(&module, &cw, None), Some(d(2026, 11, 30)));
+        assert_eq!(cw.mark_days, Some(MARKING_WORKING_DAYS), "the regulations by default");
+        assert_eq!(settings.marking_deadline(&module, &cw, None), Some(d(2026, 12, 7)));
         let extension = CwStatus {
             deadline_override: Some(d(2026, 11, 16)),
             ..Default::default()
         };
-        assert_eq!(settings.marking_deadline(&module, &cw, Some(&extension)), Some(d(2026, 12, 7)));
+        assert_eq!(settings.marking_deadline(&module, &cw, Some(&extension)), Some(d(2026, 12, 14)));
+
+        cw.mark_days = None;
+        assert_eq!(settings.marking_deadline(&module, &cw, None), None, "not set");
 
         // A date wins, and moves on with the extension.
+        cw.mark_days = Some(20);
         cw.mark_by = Some(d(2026, 12, 1));
         assert_eq!(settings.marking_deadline(&module, &cw, None), Some(d(2026, 12, 1)));
         assert_eq!(settings.marking_deadline(&module, &cw, Some(&extension)), Some(d(2026, 12, 8)));
         // With no deadline to measure an extension from, the date stands.
         let no_semester = Settings::default();
         assert_eq!(no_semester.marking_deadline(&module, &cw, Some(&extension)), Some(d(2026, 12, 1)));
+    }
+
+    #[test]
+    fn working_days_leave_out_weekends_and_vacations_but_not_weeks_without_lectures() {
+        let s = year_with_holidays();
+        // Monday to Friday, and a weekend between.
+        assert_eq!(s.working_days_after(d(2026, 11, 2), 4), d(2026, 11, 6));
+        assert_eq!(s.working_days_after(d(2026, 11, 2), 5), d(2026, 11, 9));
+        assert_eq!(s.working_days_after(d(2026, 11, 2), 20), d(2026, 11, 30));
+        // A deadline on a Saturday counts from the Monday.
+        assert_eq!(next_working_day(&s.breaks, d(2026, 11, 7)), d(2026, 11, 9));
+        assert_eq!(s.working_days_after(d(2026, 11, 7), 20), d(2026, 12, 7));
+        assert_eq!(s.working_days_after(d(2026, 11, 7), 0), d(2026, 11, 9));
+        // Christmas vacation (14 Dec – 1 Jan) doesn't count: from Fri 4 Dec
+        // there are 5 working days to 11 Dec, and 15 more from 4 Jan.
+        assert_eq!(s.working_days_after(d(2026, 12, 4), 20), d(2027, 1, 22));
+        // A deadline in the vacation counts from the first day back.
+        assert_eq!(s.working_days_after(d(2026, 12, 18), 20), d(2027, 2, 1));
+        // Revision week has no lectures, but is worked: 20 working days
+        // from Fri 30 Apr is Fri 28 May.
+        assert!(s.is_working_day(d(2027, 5, 5)));
+        assert_eq!(s.working_days_after(d(2027, 4, 30), 20), d(2027, 5, 28));
+        // Counting back and forth.
+        assert_eq!(s.working_days_between(d(2026, 11, 2), d(2026, 11, 30)), 20);
+        assert_eq!(s.working_days_between(d(2026, 11, 30), d(2026, 11, 2)), -20);
+        assert_eq!(s.working_days_between(d(2026, 12, 11), d(2027, 1, 4)), 1);
+        assert_eq!(s.working_days_between(d(2026, 11, 6), d(2026, 11, 6)), 0);
     }
 
     /// The attention items about marking, as (severity, detail).
@@ -5113,7 +5253,7 @@ mod tests {
     #[test]
     fn work_i_have_not_marked_is_flagged_as_marks_fall_due() {
         let mut db = Database { settings: teaching(), ..Default::default() };
-        db.settings.modules[0].courseworks[0].mark_weeks = Some(3); // MEC526 CW1: marks due 30 Nov
+        db.settings.modules[0].courseworks[0].mark_days = Some(15); // MEC526 CW1: marks due 30 Nov
         let cw = db.settings.modules[0].courseworks[0].id;
         let submitted = CwStatus {
             submitted: true,
@@ -5305,28 +5445,53 @@ mod tests {
     }
 
     #[test]
-    fn repeating_meetings_skip_vacations_and_go_on_in_revision_week() {
+    fn repeating_meetings_skip_vacations_and_only_research_ones_go_on_in_revision_week() {
         let s = year_with_holidays();
         let m = Meeting {
             date: Some(d(2027, 3, 1)),
             repeat: Some(Repeat::default()),
             ..Default::default()
         };
-        let weeks: Vec<NaiveDate> = m.occurrences(&s).iter().map(|o| o.planned).collect();
+        let research = Span::PastTeaching;
+        let weeks: Vec<NaiveDate> = m.occurrences(&s, research).iter().map(|o| o.planned).collect();
         assert!(!weeks.contains(&d(2027, 3, 22)) && !weeks.contains(&d(2027, 3, 29)), "none at Easter");
         assert!(weeks.contains(&d(2027, 3, 15)) && weeks.contains(&d(2027, 4, 5)));
         // Monday of revision week is May Day, out of it: the Tuesday meeting is in.
         let tuesday = Meeting { date: Some(d(2027, 3, 2)), ..m.clone() };
-        assert_eq!(s.default_repeat_end(d(2027, 3, 2)), Some((d(2027, 5, 7), "end of revision week".into())));
-        assert_eq!(tuesday.occurrences(&s).last().map(|o| o.planned), Some(d(2027, 5, 4)));
+        assert_eq!(s.default_repeat_end(d(2027, 3, 2), research), Some((d(2027, 5, 7), "end of revision week".into())));
+        assert_eq!(tuesday.occurrences(&s, research).last().map(|o| o.planned), Some(d(2027, 5, 4)));
+        // Undergraduates are met in the 12 teaching weeks only: not in revision week.
+        let undergraduate = Span::Teaching;
+        assert_eq!(s.default_repeat_end(d(2027, 3, 2), undergraduate), Some((d(2027, 4, 30), "end of teaching".into())));
+        assert_eq!(tuesday.occurrences(&s, undergraduate).last().map(|o| o.planned), Some(d(2027, 4, 27)));
         // Something recorded for an Easter week keeps it.
         let mut kept = m.clone();
         kept.set_occurrence(Occurrence { held: true, ..Occurrence::planned(d(2027, 3, 22)) });
-        assert!(kept.occurrences(&s).iter().any(|o| o.planned == d(2027, 3, 22)));
-        // A meeting starting in the summer runs until it ends.
-        assert_eq!(s.default_repeat_end(d(2027, 6, 7)), Some((d(2027, 9, 10), "end of the summer semester".into())));
+        assert!(kept.occurrences(&s, research).iter().any(|o| o.planned == d(2027, 3, 22)));
+        // A meeting starting in the summer runs until it ends, whoever it is with.
+        for span in [research, undergraduate] {
+            assert_eq!(s.default_repeat_end(d(2027, 6, 7), span), Some((d(2027, 9, 10), "end of the summer semester".into())));
+        }
         let summer = Meeting { date: Some(d(2027, 6, 7)), ..m };
-        assert_eq!(summer.occurrences(&s).len(), 14);
+        assert_eq!(summer.occurrences(&s, undergraduate).len(), 14);
+    }
+
+    #[test]
+    fn project_meetings_stop_with_teaching_when_revision_week_follows_it() {
+        // Semester 1 teaching ends Fri 11 Dec; 14–23 Dec is a revision week.
+        let mut s = teaching();
+        s.breaks = vec![Break::new("Revision week", d(2026, 12, 14), d(2026, 12, 23), BreakKind::NoLectures)];
+        let mut db = Database { settings: s, ..Default::default() };
+        let meeting = Meeting { date: Some(d(2026, 11, 2)), repeat: Some(Repeat::default()), ..Default::default() };
+        db.students.push(Student {
+            name: "Ann".into(),
+            fyp: Some(FypRecord { programme: "BEng".into(), meetings: vec![meeting.clone()], ..Default::default() }),
+            phd: Some(PhdRecord { meetings: vec![meeting], ..Default::default() }),
+            ..Default::default()
+        });
+        let last = |kind| db.events().into_iter().filter(|e| e.kind == kind).map(|e| e.date).max();
+        assert_eq!(last(EventKind::FypMeeting), Some(d(2026, 12, 7)));
+        assert_eq!(last(EventKind::PhdMeeting), Some(d(2026, 12, 21)), "research meetings go on in revision week");
     }
 
     #[test]
@@ -5623,14 +5788,14 @@ mod tests {
         // Monday to Tuesday: every week's record moves a day, and the week
         // moved to Tuesday is now on its planned day.
         let tuesday = m.with_start(d(2026, 11, 3));
-        assert!(m.records_lost(&tuesday, &settings).is_empty());
+        assert!(m.records_lost(&tuesday, &settings, Span::PastTeaching).is_empty());
         assert_eq!(
             records(&tuesday),
             [(d(2026, 11, 3), None), (d(2026, 11, 10), None), (d(2026, 11, 17), None), (d(2026, 11, 24), None)]
         );
         let mut changed = m.clone();
-        changed.replan(tuesday, &settings);
-        let weeks = changed.occurrences(&settings);
+        changed.replan(tuesday, &settings, Span::PastTeaching);
+        let weeks = changed.occurrences(&settings, Span::PastTeaching);
         assert!(weeks[0].held && weeks[0].notes == "First");
         assert_eq!(weeks[1].notes, "Second");
         assert!(weeks[3].cancelled);
@@ -5647,27 +5812,27 @@ mod tests {
         let (settings, m) = weekly_from_2_nov_with_records();
         // Starting two weeks later: the first two weeks are no longer weeks of it.
         let later = m.with_start(d(2026, 11, 16));
-        let lost: Vec<NaiveDate> = m.records_lost(&later, &settings).iter().map(|o| o.planned).collect();
+        let lost: Vec<NaiveDate> = m.records_lost(&later, &settings, Span::PastTeaching).iter().map(|o| o.planned).collect();
         assert_eq!(lost, [d(2026, 11, 2), d(2026, 11, 9)]);
         let mut changed = m.clone();
-        changed.replan(later, &settings);
+        changed.replan(later, &settings, Span::PastTeaching);
         assert_eq!(records(&changed), [(d(2026, 11, 16), Some(d(2026, 11, 17))), (d(2026, 11, 23), None)]);
 
         // Fortnightly: the weeks in between go.
         let mut fortnightly = m.clone();
         fortnightly.repeat.as_mut().unwrap().every_weeks = 2;
-        let lost: Vec<NaiveDate> = m.records_lost(&fortnightly, &settings).iter().map(|o| o.planned).collect();
+        let lost: Vec<NaiveDate> = m.records_lost(&fortnightly, &settings, Span::PastTeaching).iter().map(|o| o.planned).collect();
         assert_eq!(lost, [d(2026, 11, 9), d(2026, 11, 23)]);
 
         // A record that was already hidden isn't counted, nor deleted.
         let mut ended = m.clone();
         ended.repeat.as_mut().unwrap().until = Some(d(2026, 11, 10));
         let mut both = m.clone();
-        both.replan(ended.clone(), &settings);
+        both.replan(ended.clone(), &settings, Span::PastTeaching);
         assert_eq!(both.repeat.as_ref().unwrap().exceptions.len(), 2);
         let mut fortnightly_ended = ended.clone();
         fortnightly_ended.repeat.as_mut().unwrap().every_weeks = 2;
-        assert_eq!(ended.records_lost(&fortnightly_ended, &settings).len(), 1, "only 9 Nov, still shown");
+        assert_eq!(ended.records_lost(&fortnightly_ended, &settings, Span::PastTeaching).len(), 1, "only 9 Nov, still shown");
     }
 
     #[test]
@@ -5696,12 +5861,12 @@ mod tests {
             ..Default::default()
         };
         // Weekly from 2 Nov up to the end of teaching (Fri 11 Dec): 6 Mondays.
-        let weeks = m.occurrences(&settings);
+        let weeks = m.occurrences(&settings, Span::PastTeaching);
         assert_eq!(weeks.len(), 6);
         assert_eq!(weeks.last().unwrap().planned, d(2026, 12, 7));
 
         m.repeat.as_mut().unwrap().every_weeks = 2;
-        assert_eq!(m.occurrences(&settings).len(), 3);
+        assert_eq!(m.occurrences(&settings, Span::PastTeaching).len(), 3);
         m.repeat.as_mut().unwrap().every_weeks = 1;
 
         m.set_occurrence(Occurrence {
@@ -6722,7 +6887,7 @@ mod tests {
         let dissertation = settings.modules_for("BEng").find(|m| m.code == "MEC528").unwrap().courseworks[1].id;
         for m in settings.modules.iter_mut().filter(|m| m.code == "MEC528" && m.applies_to.contains(&"BEng".to_string())) {
             m.courseworks[1].deadline = Some(d(2027, 5, 7));
-            m.courseworks[1].mark_weeks = Some(2);
+            m.courseworks[1].mark_days = Some(10);
         }
         let mut record = MarkingRecord { programme: "BEng".into(), ..Default::default() };
         let (module, cw) = settings.second_marked("BEng").into_iter().find(|(_, cw)| cw.id == dissertation).unwrap();

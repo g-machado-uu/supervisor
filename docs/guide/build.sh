@@ -24,7 +24,7 @@ if [[ "${1:-}" != "--no-shots" ]]; then
            34_new_academic_year 43_rar_notes 27_shortcuts 14_postpone_dialog 21_item_menu \
            palette_cream_light palette_paper_light palette_slate_light palette_sage_light \
            palette_cream_dark palette_slate_dark settings_contents_security sidebar_folded \
-           50_marking_list 60_copy_emails; do
+           50_marking_list 60_copy_emails 71_teaching_editing 72_teaching; do
     cp "$shots/$f.png" figures/
   done
   # Parts of screens: name, source, geometry (width x height + left + top).

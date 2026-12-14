@@ -266,7 +266,7 @@ pub fn readable(c: Color32, bg: Color32, dark: bool) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::theme::{AMBER, GREEN, GREY, PLUM, RED};
+    use crate::ui::theme::{AMBER, BRASS, GREEN, GREY, PLUM, RED};
 
     /// Every palette, light and dark, can be read: text, secondary text,
     /// sidebar headings, white on the accent's buttons, and the coloured
@@ -296,7 +296,7 @@ mod tests {
                 if !dark {
                     check("white on accent", Color32::WHITE, p.accent);
                 }
-                for (name, c) in [("accent", p.accent), ("green", GREEN), ("amber", AMBER), ("red", RED), ("grey", GREY), ("plum", PLUM)] {
+                for (name, c) in [("accent", p.accent), ("green", GREEN), ("amber", AMBER), ("red", RED), ("grey", GREY), ("plum", PLUM), ("brass", BRASS)] {
                     let wash = s.card.lerp_to_gamma(c, if dark { 0.28 } else { 0.16 });
                     check(&format!("{name} on its wash"), readable(c, wash, dark), wash);
                     check(&format!("{name} on the card"), readable(c, wash, dark), s.card);

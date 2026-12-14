@@ -165,10 +165,8 @@ fn settings(c: &Clock) -> Settings {
     for m in &mut s.modules {
         for cw in &mut m.courseworks {
             match (m.code.as_str(), cw.title.as_str()) {
-                ("MEC526", "Coursework 1") => cw.mark_weeks = Some(3),
                 ("MEC526", "Coursework 2") => {
                     cw.deadline = Some(c.d(4));
-                    cw.mark_weeks = Some(3);
                 }
                 ("MEC528", "Poster") => {
                     cw.deadline = Some(date(y + 1, 4, 21));
@@ -176,7 +174,6 @@ fn settings(c: &Clock) -> Settings {
                 }
                 ("MEC528", "Dissertation") => {
                     cw.deadline = Some(date(y + 1, 5, 5));
-                    cw.mark_weeks = Some(3);
                 }
                 ("EEE840" | "EEE802", "Interim report") => {
                     cw.deadline = Some(c.d(-7));
@@ -188,7 +185,6 @@ fn settings(c: &Clock) -> Settings {
                 }
                 ("EEE840" | "EEE802", "Dissertation") => {
                     cw.deadline = Some(date(y + 1, 5, 12));
-                    cw.mark_weeks = Some(3);
                 }
                 _ => {}
             }
@@ -785,6 +781,49 @@ fn students(c: &Clock, s: &Settings) -> Vec<Student> {
     out
 }
 
+/// The modules I teach: one in marking, one with an exam to come.
+fn teaching(c: &Clock) -> Vec<crate::teaching::TaughtModule> {
+    use crate::teaching::{Assessment, AssessmentKind, TaughtModule};
+    vec![
+        TaughtModule {
+            code: "EEE312".into(),
+            name: "Signals and Systems".into(),
+            semester: Semester::S1,
+            assessments: vec![
+                Assessment {
+                    title: "Lab report".into(),
+                    date: Some(c.d(-40)),
+                    weight: Some(30),
+                    scripts: Some(64),
+                    marked: 41,
+                    ..Default::default()
+                },
+                Assessment { title: "Class test".into(), date: Some(c.d(-52)), weight: Some(10), done: true, ..Default::default() },
+                Assessment {
+                    kind: AssessmentKind::Exam,
+                    title: "Exam".into(),
+                    date: Some(c.d(38)),
+                    weight: Some(60),
+                    scripts: Some(64),
+                    ..Default::default()
+                },
+            ],
+            notes: "Co-taught with Dr Patel, who marks questions 3 and 4 of the exam.".into(),
+            ..Default::default()
+        },
+        TaughtModule {
+            code: "EEE528".into(),
+            name: "Embedded Control".into(),
+            semester: Semester::S2,
+            assessments: vec![
+                Assessment { title: "Design project".into(), date: Some(c.d(-3)), weight: Some(50), scripts: Some(22), ..Default::default() },
+                Assessment { title: "Viva".into(), date: Some(c.d(60)), weight: Some(50), mark_by: Some(c.d(67)), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    ]
+}
+
 fn entries(c: &Clock) -> Vec<CalEntry> {
     vec![
         CalEntry {
@@ -1077,6 +1116,7 @@ fn generate() {
     let db = Database {
         students: students(&c, &settings),
         entries: entries(&c),
+        teaching: teaching(&c),
         settings,
         ..Default::default()
     };

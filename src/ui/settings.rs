@@ -9,8 +9,8 @@ use egui::{RichText, Ui};
 use zeroize::Zeroizing;
 
 use crate::model::{
-    Break, BreakKind, BrLevel, BrRule, CourseworkTemplate, Markers, Module, PLACEMENT_MODULE, Programme, Semester, Settings, VISIT_REMINDER_DAYS,
-    default_br_rules,
+    Break, BreakKind, BrLevel, BrRule, CourseworkTemplate, MARKING_WORKING_DAYS, Markers, Module, PLACEMENT_MODULE, Programme, Semester, Settings,
+    VISIT_REMINDER_DAYS, default_br_rules, working_days_after,
 };
 use crate::storage;
 use crate::ui::{icons, palette, theme, widgets};
@@ -129,7 +129,7 @@ pub fn holidays_editor(ui: &mut Ui, salt: &str, breaks: &mut Vec<Break>) {
         egui::Label::new(
             RichText::new(
                 "In a vacation the teaching weeks stop counting and resume after it, and repeating meetings skip it. \
-                 A week without lectures (revision week, say) keeps your meetings going.",
+                 A week without lectures (revision week, say) keeps research meetings going; project and advisee meetings stay in the teaching weeks.",
             )
             .small()
             .color(theme::muted(ui)),
@@ -137,9 +137,11 @@ pub fn holidays_editor(ui: &mut Ui, salt: &str, breaks: &mut Vec<Break>) {
         .wrap_mode(egui::TextWrapMode::Wrap),
     );
     let mut remove = None;
+    let mut swap = None;
+    let count = breaks.len();
     if !breaks.is_empty() {
-        egui::Grid::new((salt, "holidays-grid")).num_columns(5).spacing([10.0, 6.0]).show(ui, |ui| {
-            for h in ["Name", "From", "To", "Kind", ""] {
+        egui::Grid::new((salt, "holidays-grid")).num_columns(6).spacing([10.0, 6.0]).show(ui, |ui| {
+            for h in ["Name", "From", "To", "Kind", "", ""] {
                 ui.label(RichText::new(h).small().color(theme::muted(ui)));
             }
             ui.end_row();
@@ -170,6 +172,21 @@ pub fn holidays_editor(ui: &mut Ui, salt: &str, breaks: &mut Vec<Break>) {
                     })
                     .response
                     .on_hover_text(b.kind.hint());
+                ui.push_id((salt, b.id, "move"), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        let arrow = |ui: &mut Ui, icon: &str, enabled: bool, hover: &str| {
+                            let button = egui::Button::new(RichText::new(icon).color(theme::muted(ui))).small().frame_when_inactive(false);
+                            ui.add_enabled(enabled, button).on_hover_text(hover).clicked()
+                        };
+                        if arrow(ui, icons::CARET_UP, i > 0, "Move up") {
+                            swap = Some((i - 1, i));
+                        }
+                        if arrow(ui, icons::CARET_DOWN, i + 1 < count, "Move down") {
+                            swap = Some((i, i + 1));
+                        }
+                    });
+                });
                 if theme::trash_button(ui).on_hover_text("Remove holiday").clicked() {
                     remove = Some(i);
                 }
@@ -177,12 +194,32 @@ pub fn holidays_editor(ui: &mut Ui, salt: &str, breaks: &mut Vec<Break>) {
             }
         });
     }
+    if let Some((a, b)) = swap {
+        breaks.swap(a, b);
+    }
     if let Some(i) = remove {
         breaks.remove(i);
     }
-    if ui.button(format!("{} Add holiday", icons::PLUS)).clicked() {
-        breaks.push(Break::default());
-    }
+    ui.horizontal(|ui| {
+        if ui.button(format!("{} Add holiday", icons::PLUS)).clicked() {
+            breaks.push(Break::default());
+        }
+        if breaks.len() > 1 {
+            let sorted = breaks.is_sorted_by_key(chronological);
+            if ui
+                .add_enabled(!sorted, egui::Button::new(format!("{} Sort by date", icons::SORT_ASCENDING)))
+                .on_hover_text(if sorted { "Already in order of date" } else { "Put the holidays in order of their dates; those without a date go last" })
+                .clicked()
+            {
+                breaks.sort_by_key(chronological);
+            }
+        }
+    });
+}
+
+/// Order of holidays by date: by start, then end; those without dates last.
+fn chronological(b: &Break) -> (bool, Option<NaiveDate>, Option<NaiveDate>) {
+    (b.start.is_none(), b.start, b.end)
 }
 
 /// Choices for locking after a while without use (minutes; 0 = never).
@@ -329,7 +366,7 @@ pub fn show(
             holidays_editor(ui, "settings", &mut settings.breaks);
             ui.add_space(6.0);
             ui.label(
-                RichText::new("Coursework set by teaching week is due at the start of that week (Monday if week 1 starts on a Monday); vacation weeks aren't counted. Give an explicit date to override. Repeating meetings run until teaching ends (through a week without lectures straight after it), not until the end of exams; those starting in the summer semester run until it ends.")
+                RichText::new("Coursework set by teaching week is due at the start of that week (Monday if week 1 starts on a Monday); vacation weeks aren't counted. Give an explicit date to override. Repeating meetings with project students and advisees run until teaching ends (the 12 teaching weeks), and research meetings through a week without lectures straight after it, not until the end of exams; those starting in the summer semester run until it ends.")
                     .small()
                     .color(theme::muted(ui)),
             );
@@ -1004,40 +1041,50 @@ fn module_editor(
             .num_columns(4)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                for h in ["Coursework", "Weeks after the deadline", "Or on a date", "Resolves to"] {
+                for h in ["Coursework", "Working days after the deadline", "Or on a date", "Resolves to"] {
                     ui.label(RichText::new(h).small().color(theme::muted(ui)));
                 }
                 ui.end_row();
                 for cw in &mut module.courseworks {
                     ui.label(&cw.title);
-                    ui.push_id((cw.id, "mark-weeks"), |ui| {
+                    ui.push_id((cw.id, "mark-days"), |ui| {
                         ui.horizontal(|ui| {
-                            let mut has_weeks = cw.mark_weeks.is_some();
-                            if ui.checkbox(&mut has_weeks, "").changed() {
-                                cw.mark_weeks = has_weeks.then_some(3);
+                            let mut has_days = cw.mark_days.is_some();
+                            if ui
+                                .checkbox(&mut has_days, "")
+                                .on_hover_text("Untick for no marking deadline, unless a date is given")
+                                .changed()
+                            {
+                                cw.mark_days = has_days.then_some(MARKING_WORKING_DAYS);
                             }
-                            if let Some(w) = &mut cw.mark_weeks {
-                                ui.add(egui::DragValue::new(w).range(0..=20).suffix(" weeks"));
+                            if let Some(days) = &mut cw.mark_days {
+                                ui.add(egui::DragValue::new(days).range(0..=60).suffix(" working days"));
                             }
                         });
                     });
                     widgets::opt_date(ui, (cw.id, "mark-by"), &mut cw.mark_by);
                     let due = cw.resolve_deadline(semester_start, breaks);
-                    match (cw.mark_by, cw.mark_weeks, due) {
+                    match (cw.mark_by, cw.mark_days, due) {
                         (Some(by), _, _) => ui.label(widgets::fmt_date(Some(by))),
-                        (None, Some(weeks), Some(due)) => {
-                            ui.label(widgets::fmt_date(Some(due + chrono::Duration::weeks(i64::from(weeks)))))
-                        }
+                        (None, Some(days), Some(due)) => ui.label(widgets::fmt_date(Some(working_days_after(breaks, due, days)))),
                         (None, Some(_), None) => ui.label(RichText::new("once the deadline is set").color(theme::muted(ui))),
                         (None, None, _) => ui.label(RichText::new("not set").color(theme::muted(ui))),
                     };
                     ui.end_row();
                 }
             });
-        ui.label(
-            RichText::new("A student's extension moves their marking deadline on by as many days.")
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!(
+                    "By the regulations, marks and feedback are due {MARKING_WORKING_DAYS} working days after the deadline. \
+                     Weekends and vacations (under Holidays above) don't count, and a deadline on one counts from the next \
+                     working day; a week without lectures is a working week. A student's extension moves their marking \
+                     deadline on with it."
+                ))
                 .small()
                 .color(theme::muted(ui)),
+            )
+            .wrap_mode(egui::TextWrapMode::Wrap),
         );
     }
     if let Some(sum) = module.weights_off() {

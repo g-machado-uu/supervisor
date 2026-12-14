@@ -16,6 +16,7 @@ pub mod settings;
 pub mod student_form;
 pub mod student_import;
 pub mod student_list;
+pub mod teaching;
 pub mod theme;
 pub mod timetable;
 pub mod widgets;

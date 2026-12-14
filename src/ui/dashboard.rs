@@ -22,6 +22,8 @@ pub enum DashAction {
     Privacy,
     /// Put off the reminder of a student's research deadline (its step key) until a day.
     Later(Uuid, String, NaiveDate),
+    /// Go to My Teaching.
+    Teaching,
 }
 
 const GAP: f32 = 16.0;
@@ -230,7 +232,7 @@ fn tiles(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, action:
 }
 
 /// A rounded date block: weekday, day number and month, tinted by kind.
-fn date_badge(ui: &mut Ui, date: NaiveDate, color: Color32) {
+pub(crate) fn date_badge(ui: &mut Ui, date: NaiveDate, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(48.0, 52.0), Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(10), theme::soft(ui, color));
@@ -300,9 +302,9 @@ fn upcoming(ui: &mut Ui, db: &Database, events: &[Event], today: NaiveDate, priv
                 .response
                 .interact(Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Open student");
+                .on_hover_text(if e.kind == EventKind::Teaching { "Open My Teaching" } else { "Open student" });
             if row.clicked() {
-                *action = DashAction::Open(e.student_id);
+                *action = if e.kind == EventKind::Teaching { DashAction::Teaching } else { DashAction::Open(e.student_id) };
             }
         }
     });
@@ -317,6 +319,7 @@ fn kind_name(kind: EventKind) -> &'static str {
         EventKind::Deadline => "Deadline",
         EventKind::Reminder => "Reminder",
         EventKind::Other => "Event",
+        EventKind::Teaching => "Teaching",
     }
 }
 
@@ -377,8 +380,9 @@ fn needs_attention(ui: &mut Ui, items: &[Attention], private: bool, today: Naive
                 })
                 .response
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            // Only my teaching's items are of no student.
             if row.clicked() {
-                *action = DashAction::Open(a.student_id);
+                *action = if a.student_id.is_nil() { DashAction::Teaching } else { DashAction::Open(a.student_id) };
             }
         }
     });

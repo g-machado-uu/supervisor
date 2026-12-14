@@ -227,8 +227,8 @@ fn notes(ui: &mut Ui, semester: Semester, s: &Student, settings: &Settings) {
     }
     let today = widgets::today();
     let mut clashes: Vec<Clash> = s
-        .meetings()
-        .flat_map(|m| s.timetable.meeting_clashes(m, settings, today))
+        .meetings_spanned()
+        .flat_map(|(span, m)| s.timetable.meeting_clashes(m, span, settings, today))
         .filter(|c| settings.teaching_week(c.date).is_some_and(|(sem, _)| sem == semester))
         .collect();
     clashes.sort_by_key(|c| (c.date, c.time));

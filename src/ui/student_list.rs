@@ -8,6 +8,7 @@ use egui_extras::{Column, TableBuilder};
 use uuid::Uuid;
 
 use crate::model::{
+    Span,
     Database, FypRecord, MarkingKind, MarkingRecord, masked, Meeting, PhdRecord, ReplyStatus, ResearchGroup,
     SemesterContact, Settings, Student, Visit,
 };
@@ -440,7 +441,7 @@ fn table(
                                 theme::chip(ui, format!("{} not yet", icons::HOURGLASS), theme::AMBER);
                             }
                         });
-                        row.col(|ui| meetings_chip(ui, &f.meetings, &db.settings, today));
+                        row.col(|ui| meetings_chip(ui, &f.meetings, Span::Teaching, &db.settings, today));
                         row.col(|ui| coursework_chip(ui, f, &db.settings, today));
                     }
                     Category::Research(_) => {
@@ -451,7 +452,7 @@ fn table(
                                 None => ui.label(RichText::new(p.mode.label()).color(theme::muted(ui))),
                             };
                         });
-                        row.col(|ui| meetings_chip(ui, &p.meetings, &db.settings, today));
+                        row.col(|ui| meetings_chip(ui, &p.meetings, Span::PastTeaching, &db.settings, today));
                         row.col(|ui| next_deadline_chip(ui, p, today));
                     }
                     Category::Placement => {
@@ -584,12 +585,13 @@ fn marking_chip(ui: &mut Ui, m: &MarkingRecord, settings: &Settings) {
 /// counting each week of repeating meetings.
 fn meeting_summary(
     meetings: &[Meeting],
+    span: Span,
     settings: &Settings,
     today: NaiveDate,
 ) -> (Option<NaiveDate>, usize) {
     let weeks: Vec<_> = meetings
         .iter()
-        .flat_map(|m| m.occurrences(settings))
+        .flat_map(|m| m.occurrences(settings, span))
         .filter(|o| !o.cancelled)
         .collect();
     let next = weeks
@@ -600,8 +602,8 @@ fn meeting_summary(
     (next, weeks.iter().filter(|o| o.held).count())
 }
 
-fn meetings_chip(ui: &mut Ui, meetings: &[Meeting], settings: &Settings, today: NaiveDate) {
-    let (next, held) = meeting_summary(meetings, settings, today);
+fn meetings_chip(ui: &mut Ui, meetings: &[Meeting], span: Span, settings: &Settings, today: NaiveDate) {
+    let (next, held) = meeting_summary(meetings, span, settings, today);
     match next {
         Some(d) => theme::chip(ui, format!("next {}", widgets::fmt_short(d)), theme::accent()),
         None => theme::chip(ui, "none booked", theme::GREY),
@@ -686,7 +688,7 @@ pub fn semester_status(
     settings: &Settings,
     today: NaiveDate,
 ) -> (String, Color32) {
-    let (next, held) = meeting_summary(&c.meetings, settings, today);
+    let (next, held) = meeting_summary(&c.meetings, Span::Teaching, settings, today);
     if let Some(d) = next {
         return (format!("meeting {}", widgets::fmt_short(d)), theme::accent());
     }

@@ -2,7 +2,7 @@
 
 use egui::Ui;
 
-use crate::model::{AdviseeRecord, ReplyStatus, SemesterContact, Settings, Timetable};
+use crate::model::{AdviseeRecord, ReplyStatus, SemesterContact, Settings, Span, Timetable};
 use crate::ui::{theme, widgets};
 
 /// Returns the meeting to send, if asked.
@@ -49,6 +49,7 @@ fn semester(
                     "meetings",
                     &mut c.meetings,
                     Some("Semester meeting"),
+                    Span::Teaching,
                     settings,
                     timetable,
                 )
